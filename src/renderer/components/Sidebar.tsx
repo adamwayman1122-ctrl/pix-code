@@ -42,7 +42,15 @@ export function Sidebar() {
       {item('terminal', tr(lang, 'terminal'), false, () => setState(s => ({ view: 'editor', terminalOpen: s.view === 'editor' ? !s.terminalOpen : true })))}
       {v('github', 'github', tr(lang, 'github'))}
       <div className="flex-1" />
+      <AccountChip />
       {v('settings', 'settings', tr(lang, 'settings'))}
     </div>
   )
+}
+
+function AccountChip() {
+  const acc = useStore(s => s.account)
+  return <button className="nav-btn" title={acc ? `${acc.name} (${acc.provider})` : 'Sign in'} aria-label="Account" onClick={() => setState({ view: 'settings' })}>
+    {acc?.avatar ? <img src={acc.avatar} className="w-6 h-6 rounded-full object-cover" /> : <span className={`w-6 h-6 rounded-full grid place-items-center text-[11px] font-bold ${acc ? 'bg-accent text-white' : 'border border-line text-mute'}`}>{acc ? acc.name.slice(0, 1).toUpperCase() : '?'}</span>}
+  </button>
 }

@@ -61,7 +61,7 @@ function EditorView() {
 export default function App() {
   const { view, settings, chatOpen } = { view: useStore(s => s.view), settings: useStore(s => s.settings), chatOpen: useStore(s => s.chatOpen) }
   const [chatW, dragC] = useDrag(400, 300, 760, 'x', true)
-  useEffect(() => { api.settings().then(s => { setState({ settings: s }); const p = new URLSearchParams(location.search).get('project'); if (p) openProject(p) }).catch(e => toast(e.message, 'error')) }, [])
+  useEffect(() => { api.account().then(a => setState({ account: a })).catch(() => {}); api.settings().then(s => { setState({ settings: s }); const p = new URLSearchParams(location.search).get('project'); if (p) openProject(p) }).catch(e => toast(e.message, 'error')) }, [])
   useEffect(() => { if (settings) { document.documentElement.dataset.theme = settings.theme; document.documentElement.lang = settings.language } }, [settings?.theme, settings?.language])
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'F11') { e.preventDefault(); api.fullscreen() } if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); setState(s => ({ chatOpen: !s.chatOpen })) } }

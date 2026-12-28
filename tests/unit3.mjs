@@ -25,4 +25,28 @@ mode = 'same'; i = await up.checkLatest(base); assert.ok(!i.newer)
 mode = 'none'; i = await up.checkLatest(base); assert.ok(!i.newer && i.latest === null)
 mode = 'err'; await assert.rejects(up.checkLatest(base), /500/)
 api.close()
+// OAuth sign-in against a local fake identity provider (real PKCE + state checks, no network)
+const au = await load('src/main/auth.ts'); const crypto = await import('node:crypto')
+let challenge = '', tokenBody = null, scenario = 'ok'
+const idp = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => {
+  res.setHeader('content-type', 'application/json')
+  if (req.url === '/token') { tokenBody = new URLSearchParams(b); const okPkce = crypto.createHash('sha256').update(tokenBody.get('code_verifier')).digest('base64url') === challenge; if (!okPkce || tokenBody.get('code') !== 'CODE1') { res.statusCode = 400; return res.end(JSON.stringify({ error: 'invalid_grant' })) } return res.end(JSON.stringify({ access_token: 'SECRET_TOKEN' })) }
+  if (req.url === '/user') return res.end(JSON.stringify({ sub: 'u1', name: 'Test User', email: 't@example.test', picture: `http://127.0.0.1:${idp.address().port}/pic.png` }))
+  if (req.url === '/pic.png') { res.setHeader('content-type', 'image/png'); return res.end(Buffer.from([137, 80, 78, 71])) }
+  res.statusCode = 404; res.end() }) })
+await new Promise(r => idp.listen(0, '127.0.0.1', r)); const ib = 'http://127.0.0.1:' + idp.address().port
+const eps = { auth: ib + '/authorize', token: ib + '/token', user: ib + '/user', scope: 'openid', needsSecret: false }
+const browser = (mode) => u => { const x = new URL(u); challenge = x.searchParams.get('code_challenge'); assert.equal(x.searchParams.get('code_challenge_method'), 'S256'); assert.equal(x.searchParams.get('response_type'), 'code')
+  const cb = new URL(x.searchParams.get('redirect_uri')); if (mode === 'ok') { cb.searchParams.set('code', 'CODE1'); cb.searchParams.set('state', x.searchParams.get('state')) } else if (mode === 'badstate') { cb.searchParams.set('code', 'CODE1'); cb.searchParams.set('state', 'evil') } else { cb.searchParams.set('error', 'access_denied'); cb.searchParams.set('state', x.searchParams.get('state')) }
+  setTimeout(() => fetch(cb).catch(() => {}), 20) }
+au.signOut(); assert.equal(au.getAccount(), null)
+const acc = await au.signIn('google', { clientId: 'cid', endpoints: eps, openUrl: browser('ok') })
+assert.equal(acc.name, 'Test User'); assert.equal(acc.email, 't@example.test'); assert.ok(acc.avatar.startsWith('data:image/png;base64,'))
+assert.equal(au.getAccount().id, 'u1'); assert.ok(!fs.readFileSync(path.join(os.tmpdir(), 'account.json'), 'utf8').includes('SECRET_TOKEN'), 'access token must never be stored')
+await assert.rejects(au.signIn('google', { clientId: 'cid', endpoints: eps, openUrl: browser('badstate') }), /state mismatch/)
+await assert.rejects(au.signIn('google', { clientId: 'cid', endpoints: eps, openUrl: browser('deny') }), /cancelled/)
+await assert.rejects(au.signIn('google', { clientId: '', endpoints: eps }), /client ID/)
+await assert.rejects(au.signIn('google', { clientId: 'c', endpoints: { ...eps, needsSecret: true } }), /client secret/)
+await assert.rejects(au.signIn('google', { clientId: 'c', endpoints: eps, openUrl: () => {}, timeoutMs: 200 }), /timed out/)
+au.signOut(); assert.equal(au.getAccount(), null); idp.close()
 console.log('unit3 OK')

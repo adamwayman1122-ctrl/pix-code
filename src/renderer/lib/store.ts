@@ -25,6 +25,7 @@ export interface State {
   focusChat: number
   sideTab: 'files' | 'search' | 'changes' | 'versions'
   live: boolean
+  account: import('./api').Account | null
   runOpts: RunOptions
   pendingAttach: Attachment[]
   pendingConv: string | null
@@ -37,7 +38,7 @@ export interface State {
 
 let state: State = {
   settings: null, view: 'home', studio: 'fivem', project: null, tabs: [], active: null, terminalOpen: true, chatOpen: true,
-  chatMode: 'agent', profile: 'general', explorerRev: 0, pendingPrompt: null, diff: null, toasts: [], focusChat: 0, sideTab: 'files', openAt: null, live: false, runOpts: { deep: false, web: false, auto: false, multi: false, gadgets: [], autoTools: true }, pendingAttach: [], pendingConv: null, designTab: 'generate', gadgetsOpen: false, browserUrl: null, previewOpen: false
+  chatMode: 'agent', profile: 'general', explorerRev: 0, pendingPrompt: null, diff: null, toasts: [], focusChat: 0, sideTab: 'files', openAt: null, live: false, account: null, runOpts: { deep: false, web: false, auto: false, multi: false, gadgets: [], autoTools: true }, pendingAttach: [], pendingConv: null, designTab: 'generate', gadgetsOpen: false, browserUrl: null, previewOpen: false
 }
 const listeners = new Set<() => void>()
 export const getState = () => state

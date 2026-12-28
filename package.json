@@ -1,7 +1,7 @@
 {
   "name": "pix-code",
   "productName": "PIX CODE",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "PIX CODE – AI development studio",
   "main": "dist-electron/main.js",
   "author": "PIX",

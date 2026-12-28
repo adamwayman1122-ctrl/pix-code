@@ -1,4 +1,5 @@
 import { checkAndOffer } from './updater'
+import { signIn, signOut, getAccount, clientSecretFor, redirectHelp, type AuthProvider } from './auth'
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, desktopCapturer, session, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -67,7 +68,7 @@ function register() {
   // settings & secrets
   handle('settings:get', () => ({ ...loadSettings(), _keys: hasSecrets(), _secure: encryptionAvailable() }))
   handle('settings:set', (patch: any) => { const s = saveSettings(patch); return { ...s, _keys: hasSecrets(), _secure: encryptionAvailable() } })
-  handle('secrets:set', (provider: string, key: string) => { if (!([...PROVIDERS, 'brave'] as string[]).includes(provider)) throw new Error('bad provider'); setSecret(keyName(provider as Provider), key.trim()); return hasSecrets() })
+  handle('secrets:set', (provider: string, key: string) => { if (!([...PROVIDERS, 'brave', 'oauth:google'] as string[]).includes(provider)) throw new Error('bad provider'); setSecret(provider === 'oauth:google' ? provider : keyName(provider as Provider), key.trim()); return hasSecrets() })
   handle('ai:models', async (provider: Provider) => listModels(cfgFor(provider)))
 
   // app / dialogs
@@ -87,6 +88,13 @@ function register() {
     fs.writeFileSync(r.filePath, Buffer.from(b64, 'base64')); return r.filePath
   })
   handle('win:fullscreen', () => { const w = winOf(); w.setFullScreen(!w.isFullScreen()); return w.isFullScreen() })
+  handle('auth:get', () => getAccount())
+  handle('auth:help', () => redirectHelp)
+  handle('auth:signin', async (provider: AuthProvider) => {
+    if (provider !== 'google' && provider !== 'discord') throw new Error('bad provider'); const st = loadSettings()
+    return signIn(provider, { clientId: provider === 'google' ? st.googleClientId : st.discordClientId, clientSecret: provider === 'google' ? clientSecretFor('google') : undefined })
+  })
+  handle('auth:signout', () => { signOut(); return true })
   handle('app:version', () => app.getVersion())
   handle('app:checkUpdate', async () => { const w = from() ? BrowserWindow.fromWebContents(from()) : null; return checkAndOffer(w, true) })
   handle('win:new', (project?: string) => { createWindow(project); return true })

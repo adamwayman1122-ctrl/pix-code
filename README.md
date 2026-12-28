@@ -79,3 +79,6 @@ Guided commands (ask questions first, then build): `/bot` (Discord, Telegram, Wh
 
 ### Updates
 Installed builds (the installer from GitHub Releases) check for a new version on start and ask before downloading or installing anything (Settings → "Check for updates now"). The portable ZIP can only tell you a new version exists and open the download page. To publish a version: bump `version` in `package.json`, then `git tag v0.2.7 && git push --tags` - the GitHub Action builds the Windows installer, macOS and Linux packages and attaches them to a Release.
+
+### Sign-in (Google / Discord)
+Settings → Account. Real OAuth 2.0 (authorization code + PKCE, loopback redirect, `state` check). It gives a local identity (name + picture) stored only on your computer; no token is kept and it does not unlock AI models. You register your own free OAuth app: Google "Desktop app" client (ID + secret) and a Discord application with redirect `http://127.0.0.1:53682/callback`. Apple is not included (Sign in with Apple needs a server and a paid developer account).
