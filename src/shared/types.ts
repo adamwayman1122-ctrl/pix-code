@@ -24,6 +24,7 @@ export interface Settings {
   routingBias: 'quality' | 'balanced' | 'cost'
   followAI: boolean
   memoryEnabled: boolean
+  autoUpdate: boolean
   autoBackup: boolean
   recent: RecentProject[]
 }
@@ -45,7 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   searchProvider: 'ddg',
   routingBias: 'balanced',
   followAI: true,
-  memoryEnabled: true,
+  memoryEnabled: true, autoUpdate: true,
   autoBackup: true,
   recent: []
 }

@@ -76,3 +76,6 @@ Type `/` in the chat for commands: `/review` `/fix` `/test` `/explain` `/refacto
 The quality of the answers still depends on the model you pick (Claude Sonnet/Opus-class models are recommended for agent work).
 
 Guided commands (ask questions first, then build): `/bot` (Discord, Telegram, WhatsApp, Slack, Twitch…), `/site`, `/fivem`, `/game`, `/app`, `/api`.
+
+### Updates
+Installed builds (the installer from GitHub Releases) check for a new version on start and ask before downloading or installing anything (Settings → "Check for updates now"). The portable ZIP can only tell you a new version exists and open the download page. To publish a version: bump `version` in `package.json`, then `git tag v0.2.7 && git push --tags` - the GitHub Action builds the Windows installer, macOS and Linux packages and attaches them to a Release.

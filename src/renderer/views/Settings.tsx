@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useStore, setState, toast } from '../lib/store'
 import { PROVIDERS, PROVIDER_LABEL, type Provider, type Settings as S } from '../../shared/types'
@@ -34,6 +34,8 @@ export function Settings() {
           <label className="flex items-center justify-between">AUTO routing preference<select className="inp !w-auto" value={s.routingBias} onChange={e => patch({ routingBias: e.target.value as S['routingBias'] })}><option value="quality">Best quality</option><option value="balanced">Balanced</option><option value="cost">Lowest cost</option></select></label>
           <label className="flex items-center justify-between">Use saved memory in conversations<input type="checkbox" checked={s.memoryEnabled} onChange={e => patch({ memoryEnabled: e.target.checked })} /></label>
           <label className="flex items-center justify-between">Open files in the editor as the AI writes them<input type="checkbox" checked={s.followAI} onChange={e => patch({ followAI: e.target.checked })} /></label>
+          <label className="flex items-center justify-between">Check for updates on start (asks before installing anything)<input type="checkbox" checked={s.autoUpdate !== false} onChange={e => patch({ autoUpdate: e.target.checked })} /></label>
+          <div className="flex items-center justify-between"><span>PIX CODE <VersionLabel /></span><button className="btn" onClick={() => api.checkUpdate()}>Check for updates now</button></div>
           <label className="flex items-center justify-between">Automatic backup before every agent run<input type="checkbox" checked={s.autoBackup} onChange={e => patch({ autoBackup: e.target.checked })} /></label>
           <div className="text-xs text-mute">Costs shown in chat are estimates from approximate public list prices (they can be outdated); the provider's own billing page is authoritative. Local Ollama models are free.</div></div>
         <div className="card grid gap-3"><div className="font-medium">Agent safety</div>
@@ -51,3 +53,5 @@ export function Settings() {
     </div>
   )
 }
+
+function VersionLabel() { const [v, setV] = useState(''); useEffect(() => { api.version().then(setV) }, []); return <span className="text-mute">v{v}</span> }

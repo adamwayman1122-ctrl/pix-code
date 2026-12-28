@@ -1,3 +1,4 @@
+import { checkAndOffer } from './updater'
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, desktopCapturer, session, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -86,6 +87,8 @@ function register() {
     fs.writeFileSync(r.filePath, Buffer.from(b64, 'base64')); return r.filePath
   })
   handle('win:fullscreen', () => { const w = winOf(); w.setFullScreen(!w.isFullScreen()); return w.isFullScreen() })
+  handle('app:version', () => app.getVersion())
+  handle('app:checkUpdate', async () => { const w = from() ? BrowserWindow.fromWebContents(from()) : null; return checkAndOffer(w, true) })
   handle('win:new', (project?: string) => { createWindow(project); return true })
   handle('shell:reveal', (p: string) => shell.showItemInFolder(p))
   handle('shell:open', (p: string) => shell.openPath(p))
@@ -204,6 +207,7 @@ function register() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+  setTimeout(() => { if (loadSettings().autoUpdate !== false) checkAndOffer(BrowserWindow.getAllWindows()[0] || null, false) }, 8000)
   // camera / microphone only for the app UI itself; screen sharing needs an explicit yes every time
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' && (wc.getURL().startsWith('file:') || wc.getURL().startsWith('http://localhost:5173'))))
   session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
