@@ -91,3 +91,25 @@ export function searchChats(query: string, project: string | null): { conv: Conv
 const taskFile = (key: string) => path.join(dir(), 'tasks', crypto.createHash('sha1').update(key).digest('hex') + '.json')
 export function loadTasks(key: string): TaskItem[] { try { return JSON.parse(fs.readFileSync(taskFile(key), 'utf8')) } catch { return [] } }
 export function saveTasks(key: string, t: TaskItem[]) { fs.mkdirSync(path.dirname(taskFile(key)), { recursive: true }); fs.writeFileSync(taskFile(key), JSON.stringify(t)) }
+
+// ---- AI usage log (for the usage chart and the monthly budget). Only counts, never prompts.
+export interface UsageRow { ts: number; provider: string; model: string; inT: number; outT: number; cost: number | null }
+const usageFile = () => path.join(dir(), 'usage.json')
+export function loadUsage(): UsageRow[] { try { return JSON.parse(fs.readFileSync(usageFile(), 'utf8')) } catch { return [] } }
+export function logUsage(r: UsageRow) { const all = loadUsage(); all.push(r); fs.writeFileSync(usageFile(), JSON.stringify(all.slice(-20000))) }
+export function clearUsage() { try { fs.unlinkSync(usageFile()) } catch { /* none */ } }
+const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+export interface UsageSummary { days: { date: string; cost: number; tokens: number }[]; byModel: { model: string; provider: string; calls: number; tokens: number; cost: number }[]; monthCost: number; monthTokens: number; unpriced: number }
+export function summarizeUsage(rows: UsageRow[], now = Date.now(), nDays = 30): UsageSummary {
+  const days: UsageSummary['days'] = []; for (let i = nDays - 1; i >= 0; i--) days.push({ date: dayKey(now - i * 86400000), cost: 0, tokens: 0 })
+  const idx = new Map(days.map((d, i) => [d.date, i])); const models = new Map<string, UsageSummary['byModel'][number]>()
+  const ym = dayKey(now).slice(0, 7); let monthCost = 0, monthTokens = 0, unpriced = 0
+  for (const r of rows) {
+    const k = dayKey(r.ts); const di = idx.get(k); const tok = r.inT + r.outT
+    if (di !== undefined) { days[di].cost += r.cost ?? 0; days[di].tokens += tok }
+    if (k.startsWith(ym)) { monthCost += r.cost ?? 0; monthTokens += tok; if (r.cost === null) unpriced++ }
+    if (di !== undefined) { const m = models.get(r.provider + '/' + r.model) || { model: r.model, provider: r.provider, calls: 0, tokens: 0, cost: 0 }; m.calls++; m.tokens += tok; m.cost += r.cost ?? 0; models.set(r.provider + '/' + r.model, m) }
+  }
+  return { days, byModel: [...models.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens), monthCost, monthTokens, unpriced }
+}
+export const monthSpent = () => summarizeUsage(loadUsage()).monthCost

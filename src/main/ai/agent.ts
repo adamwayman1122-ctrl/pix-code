@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { complete, type Progress, type NMsg, type ToolDef, type ProviderConfig, type Media } from './providers'
-import { generateImage } from './images'
+import { generateImageWith, IMAGE_PROVIDER_LABEL } from './images'
 import { classifyTask, pickModel, estimateCost, CATALOG } from './router'
 import { webFetch, webSearch, packageInfo, githubSearch } from './webtools'
 import { calculate } from './calc'
@@ -94,6 +94,9 @@ interface Deps {
   getKey: (p: string) => string
   cfgFor: (p: Provider, model?: string) => ProviderConfig
   available: () => Provider[]
+  mcp?: import('../mcp').McpManager
+  mcpApproved?: Set<string>
+  budget?: () => { limit: number; spent: number }
   emit: (e: AgentEvent) => void
   requestApproval: (e: Extract<AgentEvent, { type: 'approval' }>) => Promise<boolean>
   onFsChange: () => void
@@ -161,7 +164,8 @@ export async function runAgent(opts: {
     const toN = (m: Msg, last: boolean): NMsg => m.role === 'user' && last ? { role: 'user', text, media } : { role: m.role, text: m.text, toolCalls: m.toolCalls, toolResults: m.toolResults }
 
     const { defs: baseDefs } = selectTools({ mode, hasProject: !!projectPath, run })
-    const tools = baseDefs
+    const mcpDefs = deps.mcp && (deps.settings.mcpServers || []).some(x => x.enabled) ? (emit({ type: 'status', text: 'Connecting MCP servers…' }), await deps.mcp.defs()) : []
+    const tools = [...baseDefs, ...mcpDefs]
     const gadgetDirectives = GADGETS.filter(g => run.gadgets.includes(g.id) && g.directive).map(g => g.directive).join('\n')
     const system = BASE_PROMPT(projectPath, deps.settings.language) + '\n\n' + PROFILES[opts.profile].prompt
       + (mode === 'chat' && !tools.length ? '\nYou are in chat mode: you have no tools. Answer with explanations and code blocks.' : '')
@@ -188,11 +192,20 @@ export async function runAgent(opts: {
 
     if (mode === 'agent' && projectPath && deps.settings.autoBackup) { try { createSnapshot(projectPath, 'before agent: ' + opts.text.replace(/\s+/g, ' ').slice(0, 50)) } catch { /* backup is best effort */ } }
 
+    let budgetOk = false
     const exec = async (call: ToolCall): Promise<ToolResult> => {
       const ok = (content: string): ToolResult => ({ id: call.id, name: call.name, content })
       const err = (m: string): ToolResult => ({ id: call.id, name: call.name, content: 'Error: ' + m, isError: true })
       const a = call.args
       try {
+        if (call.name.startsWith('mcp__') && deps.mcp) {
+          const srv = deps.mcp.serverOf(call.name); if (!srv) return err('unknown MCP tool')
+          if (!deps.mcpApproved?.has(srv.id)) {
+            if (!(await approve({ kind: 'command', title: `Allow MCP server "${srv.name}" to run tools?`, detail: `First call: ${call.name}\n${JSON.stringify(a).slice(0, 600)}\n\nThe server runs on your computer (${srv.command}) and can act with its own permissions. Approving allows its tools for this session.` }))) return err('The user rejected the MCP server.')
+            deps.mcpApproved?.add(srv.id)
+          }
+          const r = await deps.mcp.call(call.name, a); return r.isError ? err(r.text || 'tool error') : ok(r.text || '(empty result)')
+        }
         if (call.name.startsWith('custom_')) {
           const t = loadTools().find(x => x.name === call.name.slice(7) && x.status === 'approved'); if (!t) return err('unknown or unapproved custom tool')
           return ok(await runToolCode(t.code, a))
@@ -292,9 +305,10 @@ export async function runAgent(opts: {
           }
           case 'create_docx': { const f = safeResolve(root, a.path); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, createDocx(String(a.title), (a.paragraphs || []).map(String))); deps.onFsChange(); return ok('Created ' + a.path) }
           case 'generate_image': {
-            const key = deps.getKey('openai'); if (!key) return err('No OpenAI API key saved (Settings).')
-            if (!(await approve({ kind: 'paid', title: 'Paid service: image generation', detail: `OpenAI image API will be called (billed to your account).\nPrompt: ${a.prompt}\nOutput: ${a.path}` }))) return err('The user declined the paid action.')
-            const img = await generateImage({ apiKey: key, baseUrl: deps.settings.openaiBaseUrl, prompt: a.prompt })
+            const ip = deps.settings.imageProvider || 'openai'; const keys = { openai: deps.getKey('openai'), gemini: deps.getKey('gemini'), stability: deps.getKey('stability') }
+            if (!keys[ip]) return err(`No API key saved for the selected image provider (${IMAGE_PROVIDER_LABEL[ip]}). Settings → AI providers.`)
+            if (!(await approve({ kind: 'paid', title: 'Paid service: image generation', detail: `${IMAGE_PROVIDER_LABEL[ip]} will be called (billed to your account).\nPrompt: ${a.prompt}\nOutput: ${a.path}` }))) return err('The user declined the paid action.')
+            const img = await generateImageWith(ip, keys, { prompt: a.prompt, openaiBase: deps.settings.openaiBaseUrl })
             const f = safeResolve(root, a.path); fs.mkdirSync(path.dirname(f), { recursive: true })
             const before = fs.existsSync(f) ? '[binary]' : null
             fs.writeFileSync(f, Buffer.from(img.b64, 'base64')); record(f, before, '[binary image]')
@@ -317,9 +331,18 @@ export async function runAgent(opts: {
       emit({ type: 'status', text: step === 0 ? (run.deep ? 'Thinking deeply…' : 'Thinking…') : 'Continuing…' })
       const nmsgs = trim(history).map(m => toN(m, m === userMsg))
       let lastEmit = 0
-      const onProgress = (pg: Progress) => { const now = Date.now(); if (now - lastEmit < 300) return; lastEmit = now; const kb = pg.chars > 999 ? (pg.chars / 1000).toFixed(1) + 'k' : String(pg.chars); const tail = pg.tail.replace(/\s+/g, ' ').trim()
+      let buf = ''; let flushT = 0
+      const flush = () => { if (buf) { emit({ type: 'delta', text: buf }); buf = '' } }
+      const onProgress = (pg: Progress) => { if (pg.delta) { buf += pg.delta; const t = Date.now(); if (t - flushT > 50) { flushT = t; flush() } } const now = Date.now(); if (now - lastEmit < 300) return; lastEmit = now; const kb = pg.chars > 999 ? (pg.chars / 1000).toFixed(1) + 'k' : String(pg.chars); const tail = pg.tail.replace(/\s+/g, ' ').trim()
         emit({ type: 'status', text: pg.tool ? `Preparing ${pg.tool.replace(/_/g, ' ')} (${kb} chars)${tail ? ': …' + tail.slice(-40) : ''}` : `Writing the answer (${kb} chars): …${tail.slice(-50)}` }) }
-      const res = await complete(cfg, system, nmsgs, tools, signal, onProgress); addUsage(cfg, res.usage)
+      if (deps.budget && cfg.provider !== 'ollama' && !budgetOk) {
+        const b = deps.budget()
+        if (b.limit > 0 && b.spent >= b.limit) {
+          const okd = await approve({ kind: 'paid', title: 'Monthly AI budget reached', detail: `You set a budget of $${b.limit.toFixed(2)} per month and an estimated $${b.spent.toFixed(2)} has been used. Continue this run anyway?` })
+          if (!okd) throw new Error('Stopped: monthly AI budget reached (change it in Settings → Usage & budget).'); budgetOk = true
+        }
+      }
+      const res = await complete(cfg, system, nmsgs, tools, signal, onProgress); flush(); addUsage(cfg, res.usage)
       let finalText = res.text
       // ---- MULTI AI: independent reviewers critique the draft, then the primary model revises
       if (run.multi && !res.toolCalls.length && finalText) {

@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { monaco, getModel, applyMonacoTheme } from '../lib/monaco'
-import { useStore, getState, setState } from '../lib/store'
+import { useStore, getState, setState, toast } from '../lib/store'
 import { saveFile, closeTab, setActive } from '../lib/editor-helpers'
 import { api } from '../lib/api'
 import { Preview, previewKind } from './Preview'
+import { InlineEdit, type InlineReq } from './InlineEdit'
 
 export function EditorArea() {
   const tabs = useStore(s => s.tabs)
@@ -13,6 +14,7 @@ export function EditorArea() {
   const host = useRef<HTMLDivElement>(null)
   const ed = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>()
+  const [inline, setInline] = useState<(InlineReq & { range: monaco.Range }) | null>(null)
   const activeTab = tabs.find(t => t.path === active)
   const previewOpen = useStore(s => s.previewOpen)
   const canPreview = !!active && !!previewKind(active)
@@ -28,6 +30,12 @@ export function EditorArea() {
     })
     ed.current = e
     e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { const p = getState().active; if (p) saveFile(p) })
+    e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
+      const m = e.getModel(); const sel = e.getSelection(); if (!m || !sel) return
+      if (!getState().settings || !(getState().settings!._keys[`api:${getState().settings!.provider}`] || ['ollama', 'custom'].includes(getState().settings!.provider))) return toast('Add an API key for the selected provider in Settings first', 'error')
+      const full = m.getValueInRange(new monaco.Range(1, 1, sel.startLineNumber, sel.startColumn)); const rest = m.getValueInRange(new monaco.Range(sel.endLineNumber, sel.endColumn, m.getLineCount(), m.getLineMaxColumn(m.getLineCount())))
+      setInline({ path: m.uri.fsPath, language: m.getLanguageId(), selected: m.getValueInRange(sel), before: full, after: rest, range: new monaco.Range(sel.startLineNumber, sel.startColumn, sel.endLineNumber, sel.endColumn) })
+    })
     e.onDidChangeModelContent(() => {
       const m = e.getModel(); if (!m) return
       const p = m.uri.fsPath; const s = getState()
@@ -75,6 +83,7 @@ export function EditorArea() {
       </div>
       {showPrev && <div className="w-[45%] border-l border-line min-w-0"><Preview path={active!} /></div>}
       </div>
+      {inline && <InlineEdit req={inline} onClose={() => { setInline(null); ed.current?.focus() }} onApply={text => { ed.current?.executeEdits('pix-ai', [{ range: inline.range, text, forceMoveMarkers: true }]); setInline(null); ed.current?.focus(); toast('Applied - Ctrl+Z undoes it', 'ok') }} />}
     </div>
   )
 }

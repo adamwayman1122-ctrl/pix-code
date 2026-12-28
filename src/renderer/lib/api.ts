@@ -8,6 +8,8 @@ export interface TemplateInfo { id: string; group: string; title: string; descri
 export type Reading = { binary: boolean; content: string; size: number }
 
 export interface Account { provider: 'google' | 'discord'; id: string; name: string; firstName: string; lastName: string; email?: string; avatar?: string; signedInAt: number }
+export interface UsageSummary { days: { date: string; cost: number; tokens: number }[]; byModel: { model: string; provider: string; calls: number; tokens: number; cost: number }[]; monthCost: number; monthTokens: number; unpriced: number }
+export interface McpServer { id: string; name: string; command: string; args: string[]; enabled: boolean; hasEnv?: boolean; error?: string }
 export interface CustomTool { id: string; name: string; description: string; icon: string; schema: any; code: string; status: 'pending' | 'approved'; created: number }
 export interface Snapshot { id: string; label: string; ts: number; files: number; bytes: number }
 export interface ChatHit { conv: ConvInfo; project: string | null; snippet: string; role: string }
@@ -26,6 +28,7 @@ export const api = {
   open: (p: string) => inv('shell:open', p),
   readDir: (p: string): Promise<DirEntry[]> => inv('fs:readDir', p),
   readFile: (p: string): Promise<Reading> => inv('fs:readFile', p),
+  listFiles: (root: string): Promise<string[]> => inv('fs:files', root),
   readBinary: (p: string): Promise<string> => inv('fs:readBinary', p),
   writeFile: (p: string, c: string) => inv('fs:writeFile', p, c),
   mkdir: (p: string) => inv('fs:mkdir', p),
@@ -41,6 +44,8 @@ export const api = {
   termResize: (id: string, c: number, r: number) => inv('term:resize', id, c, r),
   termKill: (id: string) => inv('term:kill', id),
   git: (cwd: string, op: string, arg?: string): Promise<{ ok: boolean; out: string }> => inv('git:op', cwd, op, arg),
+  aiEdit: (o: { path: string; language: string; selected: string; before: string; after: string; instruction: string }): Promise<string> => inv('ai:edit', o),
+  commitMessage: (cwd: string): Promise<string> => inv('git:commitmsg', cwd),
   gitClone: (url: string, parent: string): Promise<{ ok: boolean; out: string; path: string }> => inv('git:clone', url, parent),
   history: (project: string | null, conv: string): Promise<Msg[]> => inv('ai:history', project, conv),
   clearChat: (project: string | null, conv: string) => inv('ai:clear', project, conv),
@@ -72,6 +77,16 @@ export const api = {
   signIn: (p: 'google' | 'discord'): Promise<Account> => inv('auth:signin', p),
   setName: (first: string, last: string): Promise<Account> => inv('auth:setname', first, last),
   signOut: () => inv('auth:signout'),
+  deployPlan: (project: string): Promise<{ rel: string; count: number; bytes: number; excluded: string[]; siteId: string | null; hasToken: boolean; sample: string[] }> => inv('deploy:plan', project),
+  deployRun: (project: string): Promise<{ siteId: string; url: string; adminUrl: string; created: boolean }> => inv('deploy:run', project),
+  deployForget: (project: string) => inv('deploy:forget', project),
+  runDetect: (dir: string): Promise<{ kind: string; label: string; commands: string[]; file?: string; expectsUrl: boolean }> => inv('run:detect', dir),
+  mcpList: (): Promise<McpServer[]> => inv('mcp:list'),
+  mcpSave: (srv: Partial<McpServer> & { name: string; command: string; args: string[]; enabled: boolean }, env: Record<string, string> | null): Promise<string> => inv('mcp:save', srv, env),
+  mcpRemove: (id: string) => inv('mcp:remove', id),
+  mcpTest: (id: string): Promise<{ name: string; description: string }[]> => inv('mcp:test', id),
+  usage: (): Promise<UsageSummary> => inv('usage:summary'),
+  clearUsage: () => inv('usage:clear'),
   version: (): Promise<string> => inv('app:version'),
   checkUpdate: () => inv('app:checkUpdate'),
   newWindow: (project?: string) => inv('win:new', project),

@@ -47,7 +47,9 @@ export function Preview({ path }: { path: string }) {
     if (kind === 'md') api.readFile(path).then(r => setMd(r.content))
     return () => { if (url) URL.revokeObjectURL(url) }
   }, [path, kind, rev])
-  useEffect(() => { wv.current?.reload?.() }, [rev, n])
+  const wvReady = useRef(false)
+  useEffect(() => { wvReady.current = false; const w = wv.current; if (!w) return; const r = () => { wvReady.current = true }; w.addEventListener('dom-ready', r); return () => w.removeEventListener('dom-ready', r) }, [path, kind])
+  useEffect(() => { try { if (wvReady.current) wv.current?.reload?.() } catch { /* webview not attached yet */ } }, [rev, n])   // calling reload before dom-ready throws
   if (!kind) return <div className="h-full grid place-items-center text-mute text-center p-6">No preview for .{ext(path)} files.<br />Previews: HTML, images, video, audio, Markdown, 3D (.glb .gltf .obj .stl).</div>
   return (
     <div className="h-full flex flex-col bg-bg">

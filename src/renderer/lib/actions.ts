@@ -1,3 +1,4 @@
+import { findLocalUrl } from '../../shared/localurl'
 import { api, baseName } from './api'
 import { getState, setState, toast, type View } from './store'
 import { getModel, dropModel, setModelContent } from './monaco'
@@ -60,3 +61,15 @@ export async function syncOpenTabs() {
 export function askAI(text: string, opts: { mode?: 'chat' | 'agent'; profile?: any } = {}) {
   setState(s => ({ pendingPrompt: { text, n: Date.now() }, chatOpen: true, chatMode: opts.mode || s.chatMode, profile: opts.profile || s.profile, focusChat: s.focusChat + 1 }))
 }
+
+/** Run button: detect how the project starts, type the commands into the terminal and surface the dev-server address. */
+export async function runProject() {
+  const p = getState().project; if (!p) return
+  const plan = await api.runDetect(p.path)
+  if (plan.kind === 'unknown') return toast(plan.label, 'error')
+  if (plan.kind === 'static') { await openFile(p.path.replace(/[\\/]$/, '') + '/' + plan.file); setState({ view: 'editor', previewOpen: true }); return }
+  setState({ terminalOpen: true, runUrl: null, running: plan.label }); toast('Running: ' + plan.label, 'info')
+  let text = ''; const off = api.on.term((_id, d) => { text = (text + d).slice(-4000); const u = findLocalUrl(text); if (u) { setState({ runUrl: u }); off(); clearTimeout(t) } }); const t = setTimeout(off, 120000)
+  setTimeout(() => window.dispatchEvent(new CustomEvent('pix-run', { detail: { commands: plan.commands } })), 300)
+}
+export const stopRun = () => { setState({ running: null, runUrl: null }); window.dispatchEvent(new CustomEvent('pix-stop')) }

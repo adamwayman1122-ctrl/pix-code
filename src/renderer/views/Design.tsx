@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import { api, baseName } from '../lib/api'
-import { toast, useStore } from '../lib/store'
+import { toast, useStore, setState } from '../lib/store'
 import { confirmDialog } from '../components/Dialogs'
 
 type Tab = 'generate' | 'edit' | 'gif'
@@ -35,13 +35,14 @@ export function Design() {
 }
 
 function Generate({ setSrc, svg, setSvg }: { setSrc: (s: string) => void; svg: string | null; setSvg: (s: string | null) => void }) {
-  const keys = useStore(s => s.settings?._keys) || {}
+  const keys = useStore(s => s.settings?._keys) || {}; const ip = useStore(s => s.settings?.imageProvider) || 'openai'
+  const IP_LABEL = { openai: 'OpenAI', gemini: 'Google Gemini', stability: 'Stability AI' } as const; const IP_KEY = { openai: 'api:openai', gemini: 'api:gemini', stability: 'api:stability' } as const
   const [prompt, setPrompt] = useState(''); const [size, setSize] = useState('1024x1024'); const [model, setModel] = useState('gpt-image-1')
   const [busy, setBusy] = useState(false); const [out, setOut] = useState<string | null>(null)
   const [kind, setKind] = useState('Logo'); const [sprompt, setSprompt] = useState(''); const [sbusy, setSbusy] = useState(false)
   const gen = async () => {
     if (!prompt.trim()) return
-    if (!(await confirmDialog(`This calls the OpenAI image API (${model}) and is billed to your OpenAI account.\nContinue?`))) return
+    if (!(await confirmDialog(`This calls the ${IP_LABEL[ip]} image API${ip === 'openai' ? ` (${model})` : ''} and is billed to your ${IP_LABEL[ip]} account.\nContinue?`))) return
     setBusy(true)
     try { const r = await api.image({ prompt, size, model }); setOut('data:image/png;base64,' + r.b64) } catch (e: any) { toast(e.message, 'error') }
     setBusy(false)
@@ -61,10 +62,10 @@ function Generate({ setSrc, svg, setSvg }: { setSrc: (s: string) => void; svg: s
   return (
     <div className="grid md:grid-cols-2 gap-4">
       <div className="card">
-        <div className="font-medium mb-2">AI image (OpenAI) <span className="text-[11px] text-amber-400 ml-1">paid</span></div>
-        {!keys['api:openai'] && <div className="text-amber-400 text-xs mb-2">Add an OpenAI API key in Settings first.</div>}
+        <div className="font-medium mb-2">AI image <select className="inp !w-auto !py-0 ml-1" value={ip} onChange={async e => setState({ settings: await api.setSettings({ imageProvider: e.target.value as 'openai' | 'gemini' | 'stability' }) })}><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="stability">Stability AI</option></select> <span className="text-[11px] text-amber-400 ml-1">paid</span></div>
+        {!keys[IP_KEY[ip]] && <div className="text-amber-400 text-xs mb-2">Add a {IP_LABEL[ip]} API key in Settings first.</div>}
         <textarea className="inp mb-2" rows={4} placeholder="Describe the image…" value={prompt} onChange={e => setPrompt(e.target.value)} />
-        <div className="flex gap-2 mb-2"><select className="inp" value={model} onChange={e => setModel(e.target.value)}><option>gpt-image-1</option><option>dall-e-3</option></select>
+        <div className="flex gap-2 mb-2">{ip === 'openai' && <select className="inp" value={model} onChange={e => setModel(e.target.value)}><option>gpt-image-1</option><option>dall-e-3</option></select>}
           <select className="inp" value={size} onChange={e => setSize(e.target.value)}><option>1024x1024</option><option>1536x1024</option><option>1024x1536</option></select></div>
         <button className="btn btn-primary" disabled={busy} onClick={gen}>{busy ? 'Generating…' : 'Generate image'}</button>
         {out && <div className="mt-3"><img src={out} className="rounded-lg border border-line max-h-72" /><button className="btn mt-2" onClick={() => setSrc(out)}>Edit this image →</button></div>}

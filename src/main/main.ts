@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell, Menu, desktopCapturer, sess
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { loadSettings, saveSettings, setSecret, getSecret, hasSecrets, keyName, encryptionAvailable, loadChat, clearChat, saveChat, listConvs, createConv, updateConv, deleteConv, searchChats, chatKey, loadTasks } from './store'
+import { loadSettings, saveSettings, setSecret, getSecret, hasSecrets, keyName, encryptionAvailable, loadChat, clearChat, saveChat, listConvs, createConv, updateConv, deleteConv, searchChats, chatKey, loadTasks, logUsage, loadUsage, clearUsage, summarizeUsage, monthSpent } from './store'
 import { loadMemory, addMemory, updateMemory, deleteMemory } from './memory'
 import { loadTools, approveTool, deleteTool, runToolCode } from './customtools'
 import { listSnapshots, createSnapshot, diffSnapshot, restoreSnapshot } from './snapshots'
@@ -16,7 +16,12 @@ import { createTerminal, termWrite, termResize, termKill, killAllTerminals } fro
 import { gitOp, git } from './git'
 import { runAgent, revertChange, getChange, listChanges, killAllProcesses } from './ai/agent'
 import { complete, listModels, type ProviderConfig } from './ai/providers'
-import { generateImage } from './ai/images'
+import { estimateCost } from './ai/router'
+import { stripFences } from './ai/util'
+import { McpManager } from './mcp'
+import { detectRun } from './runner'
+import { planDeploy, deployNetlify, getSite, setSite } from './deploy'
+import { generateImageWith, IMAGE_PROVIDER_LABEL } from './ai/images'
 import { listTemplates, createProject } from './templates'
 import { PROVIDERS, type AgentEvent, type Provider } from '../shared/types'
 
@@ -39,6 +44,10 @@ async function availableProviders(): Promise<Provider[]> {
   }
   return out
 }
+
+const mcp = new McpManager(() => loadSettings().mcpServers || [], id => { try { return JSON.parse(getSecret('mcp:' + id) || '{}') } catch { return {} } })
+const mcpApproved = new Set<string>()
+app.on('will-quit', () => mcp.stopAll())
 
 function createWindow(project?: string) {
   const w = new BrowserWindow({
@@ -68,7 +77,7 @@ function register() {
   // settings & secrets
   handle('settings:get', () => ({ ...loadSettings(), _keys: hasSecrets(), _secure: encryptionAvailable() }))
   handle('settings:set', (patch: any) => { const s = saveSettings(patch); return { ...s, _keys: hasSecrets(), _secure: encryptionAvailable() } })
-  handle('secrets:set', (provider: string, key: string) => { if (!([...PROVIDERS, 'brave', 'oauth:google'] as string[]).includes(provider)) throw new Error('bad provider'); setSecret(provider === 'oauth:google' ? provider : keyName(provider as Provider), key.trim()); return hasSecrets() })
+  handle('secrets:set', (provider: string, key: string) => { if (!([...PROVIDERS, 'brave', 'oauth:google', 'netlify', 'stability'] as string[]).includes(provider)) throw new Error('bad provider'); setSecret(provider === 'oauth:google' || provider === 'netlify' ? provider : keyName(provider as Provider), key.trim()); return hasSecrets() })
   handle('ai:models', async (provider: Provider) => listModels(cfgFor(provider)))
 
   // app / dialogs
@@ -96,6 +105,23 @@ function register() {
   })
   handle('auth:setname', (first: string, last: string) => setName(String(first || ''), String(last || '')))
   handle('auth:signout', () => { signOut(); return true })
+  handle('deploy:plan', (project: string) => { const p = planDeploy(project); return { rel: p.rel, count: p.files.length, bytes: p.bytes, excluded: p.excluded.slice(0, 30), siteId: getSite(app.getPath('userData'), project) || null, hasToken: !!getSecret('netlify'), sample: p.files.slice(0, 12) } })
+  handle('deploy:run', async (project: string) => {   // the renderer only calls this after the user confirmed the plan dialog
+    const plan = planDeploy(project); const dir = app.getPath('userData'); const r = await deployNetlify(plan, getSecret('netlify'), getSite(dir, project)); setSite(dir, project, r.siteId); return r
+  })
+  handle('deploy:forget', (project: string) => { setSite(app.getPath('userData'), project, null); return true })
+  handle('run:detect', (dir: string) => detectRun(dir))
+  handle('mcp:list', async () => { const st = loadSettings(); const out = []; for (const s of st.mcpServers || []) out.push({ ...s, hasEnv: !!getSecret('mcp:' + s.id), error: mcp.errors.get(s.id) || '' }); return out })
+  handle('mcp:save', (srv: { id?: string; name: string; command: string; args: string[]; enabled: boolean }, env: Record<string, string> | null) => {
+    const name = String(srv.name || '').trim().slice(0, 40), command = String(srv.command || '').trim(); if (!name || !command) throw new Error('Name and command are required')
+    const args = (srv.args || []).map(String).slice(0, 50); const st = loadSettings(); const list = [...(st.mcpServers || [])]; const id = srv.id && list.find(x => x.id === srv.id) ? srv.id : crypto.randomUUID().slice(0, 8)
+    const rec = { id, name, command, args, enabled: !!srv.enabled }; const i = list.findIndex(x => x.id === id); i >= 0 ? list[i] = rec : list.push(rec)
+    saveSettings({ mcpServers: list }); if (env) setSecret('mcp:' + id, JSON.stringify(env)); mcpApproved.delete(id); return id
+  })
+  handle('mcp:remove', (id: string) => { saveSettings({ mcpServers: (loadSettings().mcpServers || []).filter(x => x.id !== id) }); setSecret('mcp:' + id, ''); mcpApproved.delete(id); return true })
+  handle('mcp:test', async (id: string) => { const s = (loadSettings().mcpServers || []).find(x => x.id === id); if (!s) throw new Error('Unknown server'); try { const t = await mcp.test(s); mcp.errors.delete(id); return t.map(x => ({ name: x.name, description: x.description })) } catch (e: any) { mcp.errors.set(id, e.message); throw e } })
+  handle('usage:summary', () => summarizeUsage(loadUsage()))
+  handle('usage:clear', () => { clearUsage(); return true })
   handle('app:version', () => app.getVersion())
   handle('app:checkUpdate', async () => { const w = from() ? BrowserWindow.fromWebContents(from()) : null; return checkAndOffer(w, true) })
   handle('win:new', (project?: string) => { createWindow(project); return true })
@@ -110,6 +136,7 @@ function register() {
   handle('fs:mkdir', (p: string) => { fs.mkdirSync(p, { recursive: true }); return true })
   handle('fs:rename', (a: string, b: string) => { if (fs.existsSync(b)) throw new Error('Target already exists'); fs.renameSync(a, b); return true })
   handle('fs:trash', async (p: string) => { await shell.trashItem(p); return true })
+  handle('fs:files', (root: string) => fsops.listAllFiles(root))
   handle('fs:search', (root: string, q: string, o: any) => fsops.search(root, q, o))
   handle('fs:replaceAll', (root: string, q: string, r: string, o: any) => { const x = fsops.replaceAll(root, q, r, o); return { files: x.files, replacements: x.replacements } })
   handle('fs:exportZip', async (root: string) => {
@@ -130,6 +157,21 @@ function register() {
 
   // git
   handle('git:op', (cwd: string, op: string, arg?: string) => gitOp(cwd, op, arg))
+  handle('ai:edit', async (o: { path: string; language: string; selected: string; before: string; after: string; instruction: string }) => {
+    const st = loadSettings(); const model = st.models[st.provider]; const sel = String(o.selected || '')
+    const sys = `You are a precise code editor inside an IDE. ${sel ? 'Rewrite ONLY the SELECTED CODE according to the instruction.' : 'Write NEW code to insert at the cursor according to the instruction.'} Keep the surrounding file's style, indentation and conventions. Reply with ONLY the replacement code - no explanations, no markdown fences, no repeated surrounding code.`
+    const user = `File: ${o.path} (${o.language})\n\n--- code before ---\n${String(o.before).slice(-4000)}\n--- ${sel ? 'SELECTED CODE' : 'CURSOR IS HERE'} ---\n${sel.slice(0, 12000)}\n--- code after ---\n${String(o.after).slice(0, 3000)}\n\nInstruction: ${String(o.instruction).slice(0, 2000)}`
+    const r = await complete(cfgFor(st.provider, model), sys, [{ role: 'user', text: user }], [])
+    if (r.usage) logUsage({ ts: Date.now(), provider: st.provider, model, inT: r.usage.inTokens, outT: r.usage.outTokens, cost: estimateCost(st.provider, model, r.usage.inTokens, r.usage.outTokens) })
+    return stripFences(r.text)
+  })
+  handle('git:commitmsg', async (cwd: string) => {
+    const st = loadSettings(); let d = (await gitOp(cwd, 'staged-diff')).out; if (!d.trim()) d = (await gitOp(cwd, 'work-diff')).out
+    if (!d.trim()) throw new Error('There are no changes to describe.')
+    const r = await complete(cfgFor(st.provider, st.models[st.provider]), 'You write git commit messages. Reply with ONLY the message: an imperative subject line of at most 72 characters, a blank line, then a short body (what and why) if the change is not trivial. No markdown fences.', [{ role: 'user', text: 'Write the commit message for this diff:\n\n' + d.slice(0, 14000) }], [])
+    if (r.usage) logUsage({ ts: Date.now(), provider: st.provider, model: st.models[st.provider], inT: r.usage.inTokens, outT: r.usage.outTokens, cost: estimateCost(st.provider, st.models[st.provider], r.usage.inTokens, r.usage.outTokens) })
+    return r.text.trim()
+  })
   handle('git:clone', async (url: string, parent: string) => {
     if (!/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) throw new Error('Enter a valid git URL')
     const name = url.replace(/\.git$/, '').split(/[/:]/).pop() || 'repo'
@@ -148,12 +190,12 @@ function register() {
     const settings = loadSettings()
     const provider: Provider = o.provider || settings.provider
     const avail = await availableProviders()
-    const emit = (e: AgentEvent) => sendTo(wc, 'ai:event', runId, e)
+    const emit = (e: AgentEvent) => { if (e.type === 'usage') { try { logUsage({ ts: Date.now(), provider: e.provider, model: e.model, inT: e.inTokens, outT: e.outTokens, cost: e.costUsd }) } catch { /* logging must never break a run */ } } sendTo(wc, 'ai:event', runId, e) }
     const requestApproval = (e: Extract<AgentEvent, { type: 'approval' }>) => new Promise<boolean>(res => { approvals.set(e.id, res); emit(e); ac.signal.addEventListener('abort', () => { approvals.delete(e.id); res(false) }, { once: true }) })
     const key = chatKey(o.projectPath || null, o.convId || 'main')
     const run = { deep: false, web: false, auto: false, multi: false, gadgets: [], autoTools: true, ...(o.run || {}) }
     runAgent({ runId, projectPath: o.projectPath || null, sessionKey: key, text: o.text, attachments: o.attachments || [], mode: o.mode, profile: o.profile, cfg: cfgFor(provider, o.model), signal: ac.signal, run },
-      { settings, getKey: p => getSecret(keyName(p as Provider)), cfgFor, available: () => avail, emit, requestApproval, onFsChange: () => sendTo(wc, 'fs:changed') })
+      { settings, getKey: p => getSecret(keyName(p as Provider)), cfgFor, available: () => avail, mcp, mcpApproved, budget: () => ({ limit: loadSettings().budgetUsd || 0, spent: monthSpent() }), emit, requestApproval, onFsChange: () => sendTo(wc, 'fs:changed') })
       .catch(e => { emit({ type: 'error', message: 'Internal error: ' + (e?.message || e) }) })  // never leave the UI waiting
       .finally(() => { runs.delete(runId); updateConv(o.projectPath || null, o.convId || 'main', { updated: Date.now() }) })
     return runId
@@ -209,8 +251,7 @@ function register() {
     return r.text
   })
   handle('ai:image', async (o: { prompt: string; size?: string; model?: string }) => {
-    const key = getSecret(keyName('openai')); if (!key) throw new Error('No OpenAI API key saved. Add one in Settings.')
-    return generateImage({ apiKey: key, baseUrl: loadSettings().openaiBaseUrl, ...o })
+    const st = loadSettings(); return generateImageWith(st.imageProvider || 'openai', { openai: getSecret(keyName('openai')), gemini: getSecret(keyName('gemini')), stability: getSecret(keyName('stability' as Provider)) }, { prompt: o.prompt, size: o.size, model: st.imageProvider === 'openai' || !st.imageProvider ? o.model : undefined, openaiBase: st.openaiBaseUrl })
   })
 }
 

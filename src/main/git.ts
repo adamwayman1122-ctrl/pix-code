@@ -28,6 +28,17 @@ export async function gitOp(cwd: string, op: string, arg?: string) {
       return git(cwd, has.out.split(/\s+/).includes('origin') ? ['remote', 'set-url', 'origin', arg || ''] : ['remote', 'add', 'origin', arg || ''])
     }
     case 'remote': return git(cwd, ['remote', '-v'])
+    // --- per-file operations for the Git panel (paths always follow "--", so a name can never be read as an option)
+    case 'files': return git(cwd, ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-uall', '-b'])
+    case 'stage': return git(cwd, ['add', '--', arg || ''])
+    case 'unstage': { const r = await git(cwd, ['restore', '--staged', '--', arg || '']); return r.ok ? r : git(cwd, ['rm', '--cached', '-r', '-q', '--', arg || '']) }
+    case 'stage-all': return git(cwd, ['add', '-A'])
+    case 'commit-staged': return git(cwd, ['commit', '-m', arg || 'Update'])
+    case 'show-head': return git(cwd, ['show', `HEAD:${(arg || '').replace(/\\/g, '/')}`])
+    case 'discard': return git(cwd, ['restore', '--source=HEAD', '--staged', '--worktree', '--', arg || ''])
+    case 'clean-file': return git(cwd, ['clean', '-f', '--', arg || ''])
+    case 'staged-diff': return git(cwd, ['diff', '--staged', '--no-color', '-U2'])
+    case 'work-diff': return git(cwd, ['diff', 'HEAD', '--no-color', '-U2'])
     default: return { ok: false, out: 'Unknown git operation' }
   }
 }

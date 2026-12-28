@@ -16,6 +16,9 @@ const srv = http.createServer((req, res) => {
     if (req.url.startsWith('/json/')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: { content: 'plain json ok' } }], usage: { prompt_tokens: 1, completion_tokens: 2 } })) }
     if (req.url.startsWith('/err/')) { res.statusCode = 401; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ error: { message: 'bad key' } })) }
     if (req.url.startsWith('/stall/')) { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"choices":[{"delta":{"content":"a"}}]}\n\n'); return }  // never ends
+    if (req.url.includes(':streamGenerateContent')) return sse(res, [
+      { candidates: [{ content: { parts: [{ text: 'Gem' }] } }] }, { candidates: [{ content: { parts: [{ text: 'ini' }, { functionCall: { name: 'read_file', args: { path: 'a' } } }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3 } }])
+    if (req.url.startsWith('/api/chat')) { res.writeHead(200, { 'content-type': 'application/x-ndjson' }); res.write(JSON.stringify({ message: { content: 'Oll' } }) + '\n' + JSON.stringify({ message: { content: 'ama' }, done: false }).slice(0, 20)); setTimeout(() => res.end(JSON.stringify({ message: { content: 'ama' }, done: false }).slice(20) + '\n' + JSON.stringify({ message: { content: '' }, done: true, prompt_eval_count: 4, eval_count: 2 }) + '\n'), 30); return }
     res.statusCode = 404; res.end()
   })
 })
@@ -30,4 +33,11 @@ await assert.rejects(P.complete(cfg('err'), 's', [{ role: 'user', text: 'hi' }],
 // abort works while a stream is stalled
 const ac = new AbortController(); setTimeout(() => ac.abort(), 300)
 await assert.rejects(P.complete(cfg('stall'), 's', [{ role: 'user', text: 'hi' }], [], ac.signal))
+// deltas are delivered incrementally
+const deltas = []; await P.complete(cfg('oa'), 's', [{ role: 'user', text: 'hi' }], [], undefined, p => p.delta && deltas.push(p.delta)); assert.deepEqual(deltas, ['Hel', 'lo'])
+// Gemini SSE
+process.env.PIX_GEMINI_BASE = `http://127.0.0.1:${port}`
+const g = await P.complete({ ...cfg('x'), provider: 'gemini' }, 's', [{ role: 'user', text: 'hi' }], []); assert.equal(g.text, 'Gemini'); assert.equal(g.toolCalls[0].name, 'read_file'); assert.deepEqual(g.usage, { inTokens: 5, outTokens: 3 })
+// Ollama NDJSON (a line split across chunks)
+const o = await P.complete({ ...cfg('x'), provider: 'ollama', ollamaUrl: `http://127.0.0.1:${port}` }, 's', [{ role: 'user', text: 'hi' }], []); assert.equal(o.text, 'Ollama'); assert.deepEqual(o.usage, { inTokens: 4, outTokens: 2 })
 srv.close(); console.log('stream OK')

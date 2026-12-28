@@ -23,8 +23,12 @@ export interface State {
   diff: { path: string; before: string; after: string; changeId?: string } | null
   toasts: Toast[]
   focusChat: number
-  sideTab: 'files' | 'search' | 'changes' | 'versions'
+  sideTab: 'files' | 'search' | 'changes' | 'versions' | 'git'
   live: boolean
+  palette: '' | 'files' | 'cmds'
+  publishOpen: boolean
+  runUrl: string | null
+  running: string | null
   account: import('./api').Account | null
   runOpts: RunOptions
   pendingAttach: Attachment[]
@@ -38,7 +42,7 @@ export interface State {
 
 let state: State = {
   settings: null, view: 'home', studio: 'fivem', project: null, tabs: [], active: null, terminalOpen: true, chatOpen: true,
-  chatMode: 'agent', profile: 'general', explorerRev: 0, pendingPrompt: null, diff: null, toasts: [], focusChat: 0, sideTab: 'files', openAt: null, live: false, account: null, runOpts: { deep: false, web: false, auto: false, multi: false, gadgets: [], autoTools: true }, pendingAttach: [], pendingConv: null, designTab: 'generate', gadgetsOpen: false, browserUrl: null, previewOpen: false
+  chatMode: 'agent', profile: 'general', explorerRev: 0, pendingPrompt: null, diff: null, toasts: [], focusChat: 0, sideTab: 'files', openAt: null, live: false, palette: '', publishOpen: false, runUrl: null, running: null, account: null, runOpts: { deep: false, web: false, auto: false, multi: false, gadgets: [], autoTools: true }, pendingAttach: [], pendingConv: null, designTab: 'generate', gadgetsOpen: false, browserUrl: null, previewOpen: false
 }
 const listeners = new Set<() => void>()
 export const getState = () => state

@@ -53,6 +53,17 @@ export function TerminalPanel() {
     } finally { creating.current = false }
   }
   const sessRef = useRef(sessions); sessRef.current = sessions
+  const activeRef = useRef(active); activeRef.current = active
+  useEffect(() => { // "Run" button: type the project's start commands into the active terminal (queued by the shell, so install finishes before start)
+    const h = async (e: Event) => {
+      const cmds: string[] = (e as CustomEvent).detail.commands
+      let id = activeRef.current, mode = sessRef.current.find(x => x.id === id)?.mode
+      if (!id) { await add(); await new Promise(r => setTimeout(r, 600)); id = activeRef.current; mode = sessRef.current.find(x => x.id === id)?.mode }
+      if (id) for (const c of cmds) await api.termWrite(id, c + (mode === 'pipe' ? '\n' : '\r'))
+    }
+    const stop = () => { if (activeRef.current) api.termWrite(activeRef.current, '\x03') }
+    window.addEventListener('pix-run', h); window.addEventListener('pix-stop', stop); return () => { window.removeEventListener('pix-run', h); window.removeEventListener('pix-stop', stop) }
+  }, [project?.path])
   useEffect(() => { // restart shells inside the newly opened project folder
     if (cwdRef.current === (project?.path || '') && sessRef.current.length) return
     cwdRef.current = project?.path || ''

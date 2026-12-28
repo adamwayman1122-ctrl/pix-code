@@ -89,3 +89,11 @@ export function zipProject(root: string, out: string) {
   }
   zip.writeZip(out)
 }
+
+/** Relative paths of all files in a project (for Ctrl+P), skipping heavy/generated folders. */
+export function listAllFiles(root: string, limit = 8000): string[] {
+  const out: string[] = []; const skip = new Set(['node_modules', '.git', 'dist', 'dist-electron', 'release', '.next', '.cache', '__pycache__', '.venv', 'target'])
+  const walk = (d: string, depth: number) => { if (out.length >= limit || depth > 10) return; let es: fs.Dirent[]; try { es = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
+    for (const e of es) { if (out.length >= limit) return; if (e.isSymbolicLink()) continue; const full = path.join(d, e.name); if (e.isDirectory()) { if (!skip.has(e.name)) walk(full, depth + 1) } else out.push(path.relative(root, full).replace(/\\/g, '/')) } }
+  walk(root, 0); return out
+}

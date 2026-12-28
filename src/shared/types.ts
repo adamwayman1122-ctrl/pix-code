@@ -26,6 +26,9 @@ export interface Settings {
   memoryEnabled: boolean
   autoUpdate: boolean
   welcomeDone: boolean
+  imageProvider: 'openai' | 'gemini' | 'stability'
+  mcpServers: { id: string; name: string; command: string; args: string[]; enabled: boolean }[]
+  budgetUsd: number
   googleClientId: string
   discordClientId: string
   autoBackup: boolean
@@ -49,7 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   searchProvider: 'ddg',
   routingBias: 'balanced',
   followAI: true,
-  memoryEnabled: true, autoUpdate: true, welcomeDone: false, googleClientId: '', discordClientId: '',
+  memoryEnabled: true, autoUpdate: true, welcomeDone: false, imageProvider: 'openai', mcpServers: [], budgetUsd: 0, googleClientId: '', discordClientId: '',
   autoBackup: true,
   recent: []
 }
@@ -70,6 +73,7 @@ export interface FileChange { id: string; path: string; rel: string; before: str
 
 export type AgentEvent =
   | { type: 'text'; text: string }
+  | { type: 'delta'; text: string }
   | { type: 'tool'; call: ToolCall }
   | { type: 'tool_result'; result: ToolResult }
   | { type: 'change'; change: FileChange }

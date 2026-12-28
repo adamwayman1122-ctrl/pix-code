@@ -82,3 +82,17 @@ Installed builds (the installer from GitHub Releases) check for a new version on
 
 ### Sign-in (Google / Discord)
 First launch (or after signing out) shows the sign-in screen: Continue with Google / Discord, then a name step with first and last name taken from the account and editable (also later in Settings → Account). "Continue without an account" skips it. Real OAuth 2.0 (authorization code + PKCE, loopback redirect, `state` check). It gives a local identity (name + picture) stored only on your computer; no token is kept and it does not unlock AI models. You register your own free OAuth app: Google "Desktop app" client (ID + secret) and a Discord application with redirect `http://127.0.0.1:53682/callback`. Apple is not included (Sign in with Apple needs a server and a paid developer account).
+
+## What's new in v0.3
+
+- **Live typing** – answers appear word by word in chat (Anthropic, OpenAI-compatible, Gemini and Ollama all stream).
+- **Ctrl+K in the editor** – describe a change, review the diff, Accept or Reject (undoable).
+- **Git panel** – branch, stage/unstage per file, diff, discard (asks first), AI commit message, commit/push/pull, history.
+- **Usage & budget** (Settings) – 30-day cost chart, per-model table, monthly budget. When the limit is reached the agent stops and asks before spending more.
+- **MCP** (Settings → MCP tools) – connect stdio MCP servers; the agent uses their tools after you approve each server per session.
+- **▶ Run** – detects the project (npm dev/start, node, python, static HTML), installs, runs it in the terminal and offers a preview when it prints a localhost address.
+- **Publish** – deploys a website to Netlify (token in Settings → Publishing). A dialog lists exactly what becomes public (secrets such as `.env` are never included) and nothing is sent before you click *Publish now*. GitHub Pages is not implemented.
+- **Command palette** – Ctrl+P go to file, Ctrl+Shift+P commands.
+- **More image models** – Gemini and Stability AI besides OpenAI (choose in Settings or PIX Design).
+
+Untested against the real services in development: Netlify, Gemini/Stability image APIs, real MCP servers and the installer auto-update (all verified only against local mock servers).

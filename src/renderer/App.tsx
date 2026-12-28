@@ -19,8 +19,10 @@ import { Memory } from './views/Memory'
 import { Browser } from './views/Browser'
 import { Live } from './components/Live'
 import { Welcome } from './components/Welcome'
+import { Publish } from './components/Publish'
+import { Palette } from './components/Palette'
 import { GadgetsMenu } from './components/Gadgets'
-import { openProject } from './lib/actions'
+import { openProject, runProject, stopRun } from './lib/actions'
 import { Logo } from './components/Sidebar'
 
 function useDrag(initial: number, min: number, max: number, axis: 'x' | 'y', invert = false) {
@@ -35,7 +37,7 @@ function useDrag(initial: number, min: number, max: number, axis: 'x' | 'y', inv
 }
 
 function EditorView() {
-  const project = useStore(s => s.project); const termOpen = useStore(s => s.terminalOpen); const tabs = useStore(s => s.tabs)
+  const project = useStore(s => s.project); const running = useStore(s => s.running); const runUrl = useStore(s => s.runUrl); const termOpen = useStore(s => s.terminalOpen); const tabs = useStore(s => s.tabs)
   const [termH, dragT] = useDrag(260, 100, 600, 'y', true); const [sideW, dragS] = useDrag(250, 160, 500, 'x')
   return (
     <div className="flex flex-col h-full">
@@ -44,6 +46,9 @@ function EditorView() {
         <button className="btn !py-0.5" onClick={pickAndOpenProject}>Open folder</button>
         <button className="btn !py-0.5" disabled={!tabs.some(t => t.dirty)} onClick={saveAll}>Save all</button>
         <button className="btn !py-0.5" disabled={!project} onClick={async () => { try { const p = await api.exportZip(project!.path); if (p) toast('Exported ' + p, 'ok') } catch (e: any) { toast(e.message, 'error') } }}>Export ZIP</button>
+        {running ? <button className="btn btn-danger !py-0.5" onClick={stopRun} title="Stop the running program (Ctrl+C in the terminal)">■ Stop</button> : <button className="btn btn-primary !py-0.5" disabled={!project} onClick={runProject} title="Detect the project type, install and run it">▶ Run</button>}
+        {runUrl && <button className="btn !py-0.5" onClick={() => setState({ browserUrl: runUrl, view: 'browser' })} title={runUrl}>Open preview ↗</button>}
+        <button className="btn !py-0.5" disabled={!project} onClick={() => setState({ publishOpen: true })} title="Publish this website to Netlify (asks first)">Publish</button>
         <button className="btn !py-0.5" disabled={!project} onClick={() => api.newWindow(project!.path)} title="Open this project in another window (work on several projects in parallel)">New window</button>
         <button className="btn !py-0.5" onClick={() => setState(s => ({ terminalOpen: !s.terminalOpen }))}>Terminal</button>
       </div>
@@ -65,7 +70,7 @@ export default function App() {
   useEffect(() => { api.account().then(a => setState({ account: a })).catch(() => {}); api.settings().then(s => { setState({ settings: s }); const p = new URLSearchParams(location.search).get('project'); if (p) openProject(p) }).catch(e => toast(e.message, 'error')) }, [])
   useEffect(() => { if (settings) { document.documentElement.dataset.theme = settings.theme; document.documentElement.lang = settings.language } }, [settings?.theme, settings?.language])
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'F11') { e.preventDefault(); api.fullscreen() } if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); setState(s => ({ chatOpen: !s.chatOpen })) } }
+    const h = (e: KeyboardEvent) => { if (e.key === 'F11') { e.preventDefault(); api.fullscreen() } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); setState({ palette: e.shiftKey ? 'cmds' : 'files' }) } if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); setState(s => ({ chatOpen: !s.chatOpen })) } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])
   const mounted = useRef(false); useEffect(() => { mounted.current = true }, []); void openFile
@@ -79,7 +84,7 @@ export default function App() {
         {view === 'home' && <Home />}{view === 'new' && <NewProject />}{view === 'studio' && <Studio />}{view === 'design' && <Design />}{view === 'github' && <GitHub />}{view === 'settings' && <Settings />}{view === 'memory' && <Memory />}{view === 'browser' && <Browser />}
       </main>
       {chatOpen && <><div className="w-1 cursor-col-resize hover:bg-accent/60 shrink-0" onMouseDown={dragC} /><div style={{ width: chatW }} className="shrink-0"><Chat /></div></>}
-      {settings && settings.welcomeDone === false && <Welcome />}<DiffModal /><GadgetsMenu /><Live /><Dialogs /><Toasts />
+      {settings && settings.welcomeDone === false && <Welcome />}<DiffModal /><Publish /><Palette /><GadgetsMenu /><Live /><Dialogs /><Toasts />
     </div>
   )
 }

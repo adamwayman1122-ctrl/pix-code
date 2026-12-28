@@ -12,7 +12,7 @@ import { PROVIDERS, PROVIDER_LABEL, type AgentEvent, type Attachment, type ConvI
 
 type Item =
   | { kind: 'user'; text: string; files?: string[] }
-  | { kind: 'ai'; text: string }
+  | { kind: 'ai'; text: string; live?: boolean }
   | { kind: 'tool'; id: string; name: string; args: any; result?: string; error?: boolean }
   | { kind: 'change'; change: FileChange }
   | { kind: 'note'; text: string }
@@ -104,7 +104,8 @@ function Thread({ conv, active, onBusy }: { conv: ConvInfo; active: boolean; onB
 
   useEffect(() => api.on.ai((runId, e) => {
     if (runId !== runRef.current) return
-    if (e.type === 'text') { setItems(l => [...l, { kind: 'ai', text: e.text }]); setStatus('Thinking…') }
+    if (e.type === 'delta') setItems(l => { const last = l[l.length - 1]; return last?.kind === 'ai' && last.live ? [...l.slice(0, -1), { ...last, text: last.text + e.text }] : [...l, { kind: 'ai', text: e.text, live: true }] })
+    else if (e.type === 'text') { setItems(l => { const last = l[l.length - 1]; return last?.kind === 'ai' && last.live ? [...l.slice(0, -1), { kind: 'ai', text: e.text }] : [...l, { kind: 'ai', text: e.text }] }); setStatus('Thinking…') }
     else if (e.type === 'tool') { setItems(l => [...l, { kind: 'tool', id: e.call.id, name: e.call.name, args: e.call.args }]); setStatus(describeTool(e.call.name, e.call.args)) }
     else if (e.type === 'tool_result') { setItems(l => l.map(x => x.kind === 'tool' && x.id === e.result.id ? { ...x, result: e.result.content, error: e.result.isError } : x)); setStatus('Thinking…') }
     else if (e.type === 'change') { setItems(l => [...l, { kind: 'change', change: e.change }]); bumpExplorer(); const st = getState(); if (st.settings?.followAI && st.view === 'editor' && e.change.after !== null && e.change.after !== '[binary image]') openFile(e.change.path) }
@@ -114,8 +115,8 @@ function Thread({ conv, active, onBusy }: { conv: ConvInfo; active: boolean; onB
     else if (e.type === 'routed') { setRouted(`${e.provider}/${e.model}`); setItems(l => [...l, { kind: 'note', text: `AUTO → ${e.reason}` }]) }
     else if (e.type === 'tasks') setTasks(e.tasks)
     else if (e.type === 'sources') setItems(l => [...l.filter(x => x.kind !== 'sources'), { kind: 'sources', sources: e.sources }])
-    else if (e.type === 'error') { setItems(l => [...l, { kind: 'error', text: e.message }]); setBusy(false); setStatus(''); runRef.current = null }
-    else if (e.type === 'done') { setBusy(false); setStatus(''); runRef.current = null; syncOpenTabs(); bumpExplorer() }
+    else if (e.type === 'error') { setItems(l => [...l.map(x => x.kind === 'ai' && x.live ? { ...x, live: false } : x), { kind: 'error', text: e.message }]); setBusy(false); setStatus(''); runRef.current = null }
+    else if (e.type === 'done') { setItems(l => l.map(x => x.kind === 'ai' && x.live ? { ...x, live: false } : x)); setBusy(false); setStatus(''); runRef.current = null; syncOpenTabs(); bumpExplorer() }
   }), [])
   useEffect(() => api.on.fs(() => { bumpExplorer(); syncOpenTabs() }), [])
 
@@ -131,7 +132,7 @@ function Thread({ conv, active, onBusy }: { conv: ConvInfo; active: boolean; onB
     try { await api.run({ runId, projectPath: projPath, convId: conv.id, text: sk ? sk.prompt : (text || '(see attachments)'), attachments: att, mode: sk?.skill.agent && project ? 'agent' : mode, profile: forced?.profile || profile, provider, model, run: o }) }
     catch (e: any) { setItems(l => [...l, { kind: 'error', text: e.message }]); setBusy(false); runRef.current = null }
   }
-  const stop = () => { if (runRef.current) api.cancel(runRef.current); setBusy(false); setApproval(null); setStatus('') }
+  const stop = () => { if (runRef.current) api.cancel(runRef.current); setItems(l => l.map(x => x.kind === 'ai' && x.live ? { ...x, live: false } : x)); setBusy(false); setApproval(null); setStatus('') }
   const decide = (ok: boolean) => { if (approval) api.approve(approval.id, ok); setApproval(null) }
   const pick = async () => { setMenu(''); try { const f = await api.pickFiles(); const out: Attachment[] = []; for (const a of f) { if (a.mime.startsWith('video/')) { const { sampleVideoFrames } = await import('../lib/media'); const blob = new Blob([Uint8Array.from(atob(a.data), c => c.charCodeAt(0))], { type: a.mime }); a.frames = await sampleVideoFrames(blob).catch(() => undefined) } out.push(a) } setFiles(x => [...x, ...out]) } catch (e: any) { toast(e.message, 'error') } }
   const folder = async () => { setMenu(''); try { const a = await api.attachFolder(); if (a) setFiles(x => [...x, a]) } catch (e: any) { toast(e.message, 'error') } }
@@ -167,7 +168,7 @@ function Thread({ conv, active, onBusy }: { conv: ConvInfo; active: boolean; onB
             {it.files?.length ? <div className="text-[11px] text-mute mb-1">📎 {it.files.join(', ')}</div> : null}<div className="whitespace-pre-wrap break-words selectable">{it.text}</div>
           </div>
         ) : it.kind === 'ai' ? (
-          <div key={i} className={`fade-in ${isRtl(it.text) ? 'rtl' : ''}`}><Markdown text={it.text} /></div>
+          <div key={i} className={`fade-in ${isRtl(it.text) ? 'rtl' : ''}`}><Markdown text={it.text} />{it.live && <span className="dot text-accent">▍</span>}</div>
         ) : it.kind === 'note' ? <div key={i} className="text-[11px] text-mute italic">{it.text}</div>
         : it.kind === 'sources' ? (
           <details key={i} className="text-[12px] border border-line rounded-lg px-2 py-1 bg-bg"><summary className="cursor-pointer">🔗 Sources ({it.sources.length}) - verify important claims yourself</summary>

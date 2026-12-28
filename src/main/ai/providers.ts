@@ -5,7 +5,7 @@ export interface Media { mime: string; data: string }
 /** Provider-neutral conversation message used by the engine. */
 export interface NMsg { role: 'user' | 'assistant' | 'tool'; text?: string; media?: Media[]; toolCalls?: ToolCall[]; toolResults?: ToolResult[] }
 /** Live progress while a reply is being generated (streaming providers only). */
-export interface Progress { chars: number; tail: string; tool?: string }
+export interface Progress { chars: number; tail: string; tool?: string; delta?: string }
 export type OnProgress = (p: Progress) => void
 export interface Completion { text: string; toolCalls: ToolCall[]; usage?: { inTokens: number; outTokens: number } }
 export interface ProviderConfig { provider: Provider; model: string; apiKey: string; ollamaUrl: string; openaiBaseUrl: string; customBaseUrl?: string }
@@ -40,7 +40,7 @@ function failMessage(status: number, raw: string): Error {
   return new Error(`${status} ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`)
 }
 /** Server-sent-events POST. Aborts if no byte arrives for `idleMs` (a stalled connection), not on total duration. */
-async function postStream(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal | undefined, onData: (j: any) => void) {
+async function postStream(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal | undefined, onData: (j: any) => void, format: 'sse' | 'ndjson' = 'sse') {
   const local = /^https?:\/\/(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(url); const idleMs = local ? 600_000 : 90_000
   const idle = new AbortController(); let timedOut = false; let t: any
   const kick = () => { clearTimeout(t); t = setTimeout(() => { timedOut = true; idle.abort() }, idleMs) }
@@ -55,9 +55,9 @@ async function postStream(url: string, headers: Record<string, string>, body: un
       const { done, value } = await reader.read(); if (done) break
       kick(); buf += dec.decode(value, { stream: true })
       let i: number
-      while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
-        const block = buf.slice(0, i); buf = buf.slice(i).replace(/^\r?\n\r?\n/, '')
-        const data = block.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('\n')
+      while ((i = format === 'ndjson' ? buf.indexOf('\n') : buf.search(/\r?\n\r?\n/)) >= 0) {
+        const block = buf.slice(0, i); buf = format === 'ndjson' ? buf.slice(i + 1) : buf.slice(i).replace(/^\r?\n\r?\n/, '')
+        const data = format === 'ndjson' ? block.trim() : block.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('\n')
         if (!data || data === '[DONE]') continue
         let j: any; try { j = JSON.parse(data) } catch { continue }
         onData(j)
@@ -96,7 +96,7 @@ async function anthropic(c: ProviderConfig, system: string, msgs: NMsg[], tools:
     if (j.type === 'message_start') inT = j.message?.usage?.input_tokens || 0
     else if (j.type === 'content_block_start' && j.content_block?.type === 'tool_use') { blocks.set(j.index, { id: j.content_block.id, name: j.content_block.name, json: '' }); onProgress?.({ chars, tail: '', tool: j.content_block.name }) }
     else if (j.type === 'content_block_delta') {
-      if (j.delta?.type === 'text_delta') { text += j.delta.text; chars += j.delta.text.length; onProgress?.({ chars, tail: text.slice(-70) }) }
+      if (j.delta?.type === 'text_delta') { text += j.delta.text; chars += j.delta.text.length; onProgress?.({ chars, tail: text.slice(-70), delta: j.delta.text }) }
       else if (j.delta?.type === 'input_json_delta') { const b = blocks.get(j.index); if (b) { b.json += j.delta.partial_json; chars += j.delta.partial_json.length; onProgress?.({ chars, tail: b.json.slice(-70), tool: b.name }) } }
     } else if (j.type === 'message_delta') outT = j.usage?.output_tokens || outT
     else if (j.type === 'error') throw new Error(j.error?.message || 'Anthropic stream error')
@@ -131,7 +131,7 @@ async function openai(c: ProviderConfig, system: string, msgs: NMsg[], tools: To
     const full = j.choices?.[0]?.message  // non-streaming server fallback
     if (full) { text += full.content || ''; (full.tool_calls || []).forEach((t: any, i: number) => calls.set(i, { id: t.id, name: t.function.name, args: t.function.arguments || '' })); return }
     const d = j.choices?.[0]?.delta; if (!d) return
-    if (d.content) { text += d.content; chars += d.content.length; onProgress?.({ chars, tail: text.slice(-70) }) }
+    if (d.content) { text += d.content; chars += d.content.length; onProgress?.({ chars, tail: text.slice(-70), delta: d.content }) }
     for (const t of d.tool_calls || []) {
       const cur = calls.get(t.index ?? 0) || { id: '', name: '', args: '' }
       if (t.id) cur.id = t.id; if (t.function?.name) cur.name += t.function.name; if (t.function?.arguments) { cur.args += t.function.arguments; chars += t.function.arguments.length }
@@ -152,7 +152,7 @@ function geminiSchema(s: any): any {
   }
   return o
 }
-async function gemini(c: ProviderConfig, system: string, msgs: NMsg[], tools: ToolDef[], signal?: AbortSignal): Promise<Completion> {
+async function gemini(c: ProviderConfig, system: string, msgs: NMsg[], tools: ToolDef[], signal?: AbortSignal, onProgress?: OnProgress): Promise<Completion> {
   const contents: any[] = []
   for (const m of msgs) {
     if (m.role === 'tool') contents.push({ role: 'user', parts: (m.toolResults || []).map(r => ({ functionResponse: { name: r.name, response: { content: r.content, error: !!r.isError } } })) })
@@ -169,29 +169,38 @@ async function gemini(c: ProviderConfig, system: string, msgs: NMsg[], tools: To
   }
   const body: any = { systemInstruction: { parts: [{ text: system }] }, contents }
   if (tools.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: geminiSchema(t.parameters) })) }]
-  const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`, { 'x-goog-api-key': c.apiKey }, body, signal)
-  let text = ''; const toolCalls: ToolCall[] = []
-  for (const p of j.candidates?.[0]?.content?.parts || []) {
-    if (p.text) text += p.text
-    if (p.functionCall) toolCalls.push({ id: 'g' + Math.random().toString(36).slice(2, 10), name: p.functionCall.name, args: p.functionCall.args || {} })
-  }
-  if (!text && !toolCalls.length && j.promptFeedback?.blockReason) throw new Error('Blocked by Gemini: ' + j.promptFeedback.blockReason)
-  return { text, toolCalls, usage: { inTokens: j.usageMetadata?.promptTokenCount || 0, outTokens: j.usageMetadata?.candidatesTokenCount || 0 } }
+  let text = ''; const toolCalls: ToolCall[] = []; let inT = 0, outT = 0; let blocked = ''; let chars = 0
+  await postStream(`${process.env.PIX_GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(c.model)}:streamGenerateContent?alt=sse`, { 'x-goog-api-key': c.apiKey }, body, signal, j => {
+    if (j.error) throw new Error(j.error.message || JSON.stringify(j.error))
+    if (j.promptFeedback?.blockReason) blocked = j.promptFeedback.blockReason
+    if (j.usageMetadata) { inT = j.usageMetadata.promptTokenCount || inT; outT = j.usageMetadata.candidatesTokenCount || outT }
+    for (const p of j.candidates?.[0]?.content?.parts || []) {
+      if (p.text) { text += p.text; chars += p.text.length; onProgress?.({ chars, tail: text.slice(-70), delta: p.text }) }
+      if (p.functionCall) { toolCalls.push({ id: 'g' + Math.random().toString(36).slice(2, 10), name: p.functionCall.name, args: p.functionCall.args || {} }); onProgress?.({ chars, tail: '', tool: p.functionCall.name }) }
+    }
+  })
+  if (!text && !toolCalls.length && blocked) throw new Error('Blocked by Gemini: ' + blocked)
+  return { text, toolCalls, usage: { inTokens: inT, outTokens: outT } }
 }
 
 // ---------------- Ollama (local) ----------------
-async function ollama(c: ProviderConfig, system: string, msgs: NMsg[], tools: ToolDef[], signal?: AbortSignal): Promise<Completion> {
+async function ollama(c: ProviderConfig, system: string, msgs: NMsg[], tools: ToolDef[], signal?: AbortSignal, onProgress?: OnProgress): Promise<Completion> {
   const messages: any[] = [{ role: 'system', content: system }]
   for (const m of msgs) {
     if (m.role === 'tool') for (const r of m.toolResults || []) messages.push({ role: 'tool', tool_name: r.name, content: r.content })
     else if (m.role === 'assistant') messages.push({ role: 'assistant', content: m.text || '', tool_calls: m.toolCalls?.length ? m.toolCalls.map(t => ({ function: { name: t.name, arguments: t.args } })) : undefined })
     else messages.push({ role: 'user', content: m.text || '', images: (m.media || []).filter(isImage).map(i => i.data) })
   }
-  const body: any = { model: c.model, messages, stream: false }
+  const body: any = { model: c.model, messages, stream: true }
   if (tools.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
-  const j = await post(`${c.ollamaUrl.replace(/\/$/, '')}/api/chat`, {}, body, signal)
-  const toolCalls: ToolCall[] = (j.message?.tool_calls || []).map((t: any, i: number) => ({ id: `o${Date.now()}${i}`, name: t.function.name, args: t.function.arguments || {} }))
-  return { text: j.message?.content || '', toolCalls, usage: { inTokens: j.prompt_eval_count || 0, outTokens: j.eval_count || 0 } }
+  let text = ''; const toolCalls: ToolCall[] = []; let inT = 0, outT = 0; let chars = 0
+  await postStream(`${c.ollamaUrl.replace(/\/$/, '')}/api/chat`, {}, body, signal, j => {
+    if (j.error) throw new Error(typeof j.error === 'string' ? j.error : JSON.stringify(j.error))
+    const m = j.message; if (m?.content) { text += m.content; chars += m.content.length; onProgress?.({ chars, tail: text.slice(-70), delta: m.content }) }
+    for (const t of m?.tool_calls || []) { toolCalls.push({ id: `o${Date.now()}${toolCalls.length}`, name: t.function.name, args: t.function.arguments || {} }); onProgress?.({ chars, tail: '', tool: t.function.name }) }
+    if (j.done) { inT = j.prompt_eval_count || 0; outT = j.eval_count || 0 }
+  }, 'ndjson')
+  return { text, toolCalls, usage: { inTokens: inT, outTokens: outT } }
 }
 
 export async function complete(c: ProviderConfig, system: string, msgs: NMsg[], tools: ToolDef[], signal?: AbortSignal, onProgress?: OnProgress): Promise<Completion> {
@@ -200,8 +209,8 @@ export async function complete(c: ProviderConfig, system: string, msgs: NMsg[], 
   switch (c.provider) {
     case 'anthropic': return anthropic(c, system, msgs, tools, signal, onProgress)
     case 'openai': case 'deepseek': case 'grok': case 'custom': return openai(c, system, msgs, tools, signal, onProgress)
-    case 'gemini': return gemini(c, system, msgs, tools, signal)
-    case 'ollama': return ollama(c, system, msgs, tools, signal)
+    case 'gemini': return gemini(c, system, msgs, tools, signal, onProgress)
+    case 'ollama': return ollama(c, system, msgs, tools, signal, onProgress)
   }
 }
 

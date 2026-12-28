@@ -6,6 +6,7 @@ import { promptText, confirmDialog } from './Dialogs'
 import { tr } from '../lib/i18n'
 import type { DirEntry, FileChange, SearchHit } from '../../shared/types'
 import type { Snapshot } from '../lib/api'
+import { GitPanel } from './GitPanel'
 
 function Node({ e, depth, rev }: { e: DirEntry; depth: number; rev: number }) {
   const [open, setOpen] = useState(false)
@@ -135,11 +136,11 @@ function Versions() {
 
 export function SidePanel() {
   const tab = useStore(s => s.sideTab); const project = useStore(s => s.project); const lang = useStore(s => s.settings?.language || 'en')
-  const tabs: [typeof tab, string][] = [['files', tr(lang, 'explorer')], ['search', tr(lang, 'search')], ['changes', 'AI'], ['versions', 'Versions']]
+  const tabs: [typeof tab, string][] = [['files', tr(lang, 'explorer')], ['search', tr(lang, 'search')], ['changes', 'AI'], ['versions', 'Versions'], ['git', 'Git']]
   return (
     <div className="flex flex-col h-full bg-panel border-r border-line text-[13px]">
       <div className="flex border-b border-line shrink-0">{tabs.map(([id, label]) => <button key={id} onClick={() => setState({ sideTab: id })} className={`flex-1 h-9 ${tab === id ? 'text-white tab-active' : 'text-mute hover:text-fg'}`}>{label}</button>)}</div>
-      <div className="flex-1 min-h-0">{!project ? <div className="p-3 text-mute">{tr(lang, 'noProject')}</div> : tab === 'files' ? <Files /> : tab === 'search' ? <Search /> : tab === 'changes' ? <Changes /> : <Versions />}</div>
+      <div className="flex-1 min-h-0">{!project ? <div className="p-3 text-mute">{tr(lang, 'noProject')}</div> : tab === 'files' ? <Files /> : tab === 'search' ? <Search /> : tab === 'changes' ? <Changes /> : tab === 'git' ? <GitPanel /> : <Versions />}</div>
     </div>
   )
 }

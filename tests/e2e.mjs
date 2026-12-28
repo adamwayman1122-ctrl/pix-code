@@ -23,6 +23,14 @@ const server = http.createServer((req, res) => {
       const msg = n < calls.length ? { role: 'assistant', content: null, tool_calls: [{ id: 't' + n, type: 'function', function: { name: calls[n][0], arguments: JSON.stringify(calls[n][1]) } }] } : { role: 'assistant', content: 'TOOLS_DONE ' + j.messages.filter(m => m.role === 'tool').map(m => m.content).join(' || ') }
       res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: msg }] }))
     }
+    const lastUser = JSON.stringify([...j.messages].reverse().find(m => m.role === 'user')?.content || '')   // markers only count in the newest user message, not in history
+    const allText = lastUser
+    if (allText.includes('STREAM_TEST') && j.stream) { res.writeHead(200, { 'content-type': 'text/event-stream' }); const parts = ['Alpha ', 'Beta ', 'Gamma']; let i = 0; const t = setInterval(() => { if (i < parts.length) { res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: parts[i++] } }] }) + '\n\n') } else { clearInterval(t); res.write('data: ' + JSON.stringify({ usage: { prompt_tokens: 3, completion_tokens: 3 }, choices: [] }) + '\n\ndata: [DONE]\n\n'); res.end() } }, 700); return }
+    if (allText.includes('INLINE_EDIT_TEST')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '```js\nconst edited = true\n```' } }] })) }
+    if (allText.includes('Write the commit message')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Add e2e widget\n\nBody text' } }] })) }
+    if (allText.includes('MCP_TEST')) { const n = j.messages.filter(m => m.role === 'tool').length; const last = j.messages.filter(m => m.role === 'tool').at(-1)
+      const msg = n === 0 ? { role: 'assistant', content: null, tool_calls: [{ id: 'm0', type: 'function', function: { name: 'mcp__fake__add', arguments: JSON.stringify({ a: 20, b: 22 }) } }] } : { role: 'assistant', content: 'MCP_DONE ' + last.content }
+      res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: msg }] })) }
     seen.push(j); turn++
     const last = j.messages[j.messages.length - 1]
     const msg = turn === 1
@@ -166,6 +174,41 @@ await page.click('button[title="Settings"]'); await page.click('button:has-text(
 assert.ok(await page.locator('button:has-text("Continue with Apple")').isDisabled())
 await page.click('button:has-text("Continue with Google")'); await page.waitForSelector('text=one-time setup'); await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, '00-welcome-signin.png') })
 await page.click('text=Continue without an account'); await page.waitForSelector('text=Continue with Apple', { state: 'detached' })
+// ================= v0.3 features =================
+const projPath = path.join(parent, 'site1'); const chatInput = () => page.locator('textarea[placeholder^="Describe"]:visible')
+await page.click('button[title="Code Editor"]'); await page.waitForSelector('text=Explorer')
+// -- live streaming: the first words appear before the reply has finished
+await chatInput().fill('STREAM_TEST please'); await chatInput().press('Enter')
+await page.waitForSelector('.md >> text=Alpha', { timeout: 8000 }); assert.equal(await page.locator('.md >> text=Gamma').count(), 0, 'partial text visible before the end')
+await page.waitForSelector('.md >> text=Gamma', { timeout: 8000 }); await page.waitForFunction(() => !document.body.innerText.includes('Writing the answer'), null, { timeout: 8000 })
+// -- MCP: add a fake stdio server, the agent calls its tool after the user approves the server
+const fakePath = path.resolve('tests/fake-mcp.mjs')
+const sid = await inv('mcp:save', { name: 'fake', command: process.execPath, args: [fakePath], enabled: true }, null); const tools = await inv('mcp:test', sid); assert.equal(tools.length, 3)
+await chatInput().fill('MCP_TEST please add'); await chatInput().press('Enter')
+await page.waitForSelector('text=Allow MCP server "fake"', { timeout: 20000 }); await page.screenshot({ path: path.join(shots, '14-mcp-approval.png') }); await page.click('button:has-text("Approve")')
+await page.waitForSelector('text=MCP_DONE 42', { timeout: 20000 }); await inv('mcp:remove', sid)
+// -- command palette: Ctrl+P opens files, Ctrl+Shift+P commands
+await page.keyboard.press('Control+p'); await page.waitForSelector('input[placeholder="Go to file…"]'); await page.keyboard.type('index'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, '15-palette.png') }); await page.keyboard.press('Enter')
+await page.waitForSelector('.monaco-editor', { timeout: 8000 })
+// -- Ctrl+K inline edit with diff review
+await page.click('.monaco-editor .view-lines'); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+k'); await page.waitForSelector('text=Edit with AI')
+await page.keyboard.type('INLINE_EDIT_TEST rewrite'); await page.keyboard.press('Enter'); await page.waitForSelector('button:has-text("Accept")', { timeout: 15000 }); await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, '16-inline-edit.png') })
+await page.click('button:has-text("Accept")'); await page.waitForFunction(() => document.querySelector('.monaco-editor .view-lines')?.textContent?.replace(/\u00a0/g, ' ').includes('const edited = true'), null, { timeout: 8000 })
+// -- Git panel: init, stage, AI commit message, commit
+await page.keyboard.press('Control+Shift+p'); await page.waitForSelector('input[placeholder="Type a command…"]'); await page.keyboard.type('git panel'); await page.keyboard.press('Enter')
+await page.click('button:has-text("git init")'); await page.waitForSelector('button:has-text("Commit")')
+const { execFileSync } = await import('node:child_process'); execFileSync('git', ['config', 'user.email', 'e2e@example.test'], { cwd: projPath }); execFileSync('git', ['config', 'user.name', 'E2E'], { cwd: projPath }); execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: projPath })
+await page.click('text=stage all'); await page.click('button:has-text("✨ AI")'); await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(t => t.value.startsWith('Add e2e widget')), null, { timeout: 15000 })
+await page.screenshot({ path: path.join(shots, '17-git.png') }); await page.click('button:has-text("Commit (")'); await page.waitForTimeout(1500)
+assert.ok(execFileSync('git', ['log', '--format=%s'], { cwd: projPath }).toString().startsWith('Add e2e widget'), 'commit created from the panel')
+// -- Run button on a static project opens the preview
+await page.click('button:has-text("▶ Run")'); await page.waitForSelector('button:has-text("Hide preview")', { timeout: 8000 }).catch(async e => { await page.screenshot({ path: path.join(shots, 'fail-run.png') }); console.log('BUTTONS', await page.locator('button:visible').allInnerTexts()); throw e })
+// -- Publish dialog shows what would go public and requires a token
+await page.click('button:has-text("Publish")'); await page.waitForSelector('text=publicly visible'); await page.waitForSelector('text=Add your Netlify access token first'); assert.ok(await page.locator('button:has-text("Publish now")').isDisabled()); await page.screenshot({ path: path.join(shots, '18-publish.png') }); await page.click('button:has-text("Close")')
+// -- Settings: usage & budget card and MCP card render with real data
+await page.click('button[title="Settings"]'); await page.waitForSelector('text=Usage & budget'); await page.waitForSelector('text=MCP tools'); await page.waitForSelector('text=Publishing')
+assert.ok((await page.locator('svg[aria-label="Daily cost, last 30 days"] rect').count()) === 30, '30 daily bars'); await page.screenshot({ path: path.join(shots, '19-usage.png') })
+
 // account card: sign-in buttons are disabled until the user registers an OAuth client (no fake login)
 await page.click('button[title="Settings"]'); await page.waitForSelector('text=Open sign-in screen')
 await page.click('button:has-text("Set up sign-in")'); await page.waitForSelector('input[placeholder="Discord client ID"]')
