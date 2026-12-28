@@ -25,6 +25,7 @@ export interface Settings {
   followAI: boolean
   memoryEnabled: boolean
   autoUpdate: boolean
+  welcomeDone: boolean
   googleClientId: string
   discordClientId: string
   autoBackup: boolean
@@ -48,7 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   searchProvider: 'ddg',
   routingBias: 'balanced',
   followAI: true,
-  memoryEnabled: true, autoUpdate: true, googleClientId: '', discordClientId: '',
+  memoryEnabled: true, autoUpdate: true, welcomeDone: false, googleClientId: '', discordClientId: '',
   autoBackup: true,
   recent: []
 }

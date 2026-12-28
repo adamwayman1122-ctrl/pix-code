@@ -38,9 +38,14 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const port = server.address().port
 
+fs.mkdirSync(userData, { recursive: true }); fs.writeFileSync(path.join(userData, 'account.json'), JSON.stringify({ provider: 'discord', id: 'd1', name: 'Dana Levi', firstName: 'Dana', lastName: 'Levi', signedInAt: 1 }))   // simulates a finished Discord sign-in
 const app = await electron.launch({ args: ['.', '--no-sandbox', `--user-data-dir=${userData}`], cwd: process.cwd() })
 const page = await app.firstWindow()
 const errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+await page.waitForSelector('text=Your name'); await page.setViewportSize({ width: 1500, height: 900 })
+assert.equal(await page.inputValue('label:has-text("First name") input'), 'Dana'); assert.equal(await page.inputValue('label:has-text("Last name") input'), 'Levi')   // prefilled from the account
+await page.fill('label:has-text("Last name") input', 'Cohen'); await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, '00-welcome-name.png') })
+await page.click('button:has-text("Continue")'); await page.waitForSelector('text=Your name', { state: 'detached' })
 await page.waitForSelector('text=PIX CODE'); await page.setViewportSize({ width: 1500, height: 900 })
 await page.screenshot({ path: path.join(shots, '01-home.png') })
 
@@ -153,14 +158,19 @@ await page.waitForSelector('text=/API key|key/i >> visible=true', { timeout: 800
 await page.waitForTimeout(300); assert.equal(await page.locator('text=Thinking…:visible').count(), 0, 'must not stay on Thinking…')
 await inv('settings:set', { provider: 'openai', models: { openai: 'mock-model' } })
 
+
+
+// sign-out brings back the sign-in screen; provider buttons lead to real setup (no dead buttons), Apple is honestly unavailable
+assert.equal((await inv('auth:get')).lastName, 'Cohen', 'edited last name persisted')
+await page.click('button[title="Settings"]'); await page.click('button:has-text("Sign out")'); await page.waitForSelector('text=Continue with Apple')
+assert.ok(await page.locator('button:has-text("Continue with Apple")').isDisabled())
+await page.click('button:has-text("Continue with Google")'); await page.waitForSelector('text=one-time setup'); await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, '00-welcome-signin.png') })
+await page.click('text=Continue without an account'); await page.waitForSelector('text=Continue with Apple', { state: 'detached' })
 // account card: sign-in buttons are disabled until the user registers an OAuth client (no fake login)
-await page.click('button[title="Settings"]'); await page.waitForSelector('text=Continue with Google')
-assert.ok(await page.locator('button:has-text("Continue with Google")').isDisabled(), 'Google sign-in disabled without a client id')
+await page.click('button[title="Settings"]'); await page.waitForSelector('text=Open sign-in screen')
 await page.click('button:has-text("Set up sign-in")'); await page.waitForSelector('input[placeholder="Discord client ID"]')
-await page.fill('input[placeholder="Discord client ID"]', '123456789'); await page.waitForTimeout(400)
-assert.ok(await page.locator('button:has-text("Continue with Discord")').isEnabled(), 'Discord enabled once a client id is set')
-await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, '13-account.png') })
-await inv('settings:set', { discordClientId: '' })
+await page.fill('input[placeholder="Discord client ID"]', '123456789'); await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, '13-account.png') })
+assert.equal((await inv('settings:get')).discordClientId, '123456789'); await inv('settings:set', { discordClientId: '' })
 assert.deepEqual(errors.filter(e => !/DevTools|Autofill/.test(e)), [], 'no renderer errors')
 console.log('E2E OK; screenshots in', shots)
 await app.close(); server.close()

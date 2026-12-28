@@ -57,36 +57,44 @@ export function Settings() {
 
 function VersionLabel() { const [v, setV] = useState(''); useEffect(() => { api.version().then(setV) }, []); return <span className="text-mute">v{v}</span> }
 
-function AccountCard() {
-  const s = useStore(x => x.settings)!; const acc = useStore(x => x.account); const [busy, setBusy] = useState<string>(''); const [secret, setSecret] = useState(''); const [help, setHelp] = useState<{ google: string; discord: string } | null>(null); const [setup, setSetup] = useState(false)
+/** Client-ID / secret fields for the sign-in providers. Shared by Settings and the welcome screen. */
+export function OAuthSetup({ which }: { which?: 'google' | 'discord' }) {
+  const s = useStore(x => x.settings)!; const [secret, setSecret] = useState(''); const [help, setHelp] = useState<{ google: string; discord: string } | null>(null)
   useEffect(() => { api.authHelp().then(setHelp) }, [])
   const patch = async (p: Partial<typeof s>) => setState({ settings: await api.setSettings(p) })
-  const go = async (p: 'google' | 'discord') => { setBusy(p); try { const a = await api.signIn(p); setState({ account: a }); toast(`Signed in as ${a.name}`, 'ok') } catch (e: any) { toast(e.message, 'error') } setBusy('') }
-  const ready = { google: !!s.googleClientId && !!s._keys['oauth:google'], discord: !!s.discordClientId }
+  if (!help) return null
+  return (
+    <div className="grid gap-3 text-sm text-left">
+      <div className="text-mute text-xs">Google and Discord need a free app registration that only you can create. Paste the IDs here; they stay on this computer.</div>
+      {(!which || which === 'google') && <div><b>Google</b> · <a className="text-accent underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console → Credentials</a> → Create OAuth client ID → type <b>Desktop app</b>.
+        <input className="inp mt-1" placeholder="Google client ID" value={s.googleClientId} onChange={e => patch({ googleClientId: e.target.value.trim() })} />
+        <div className="flex gap-2 mt-1"><input className="inp" type="password" placeholder={s._keys['oauth:google'] ? '•••••••• client secret saved' : 'Google client secret'} value={secret} onChange={e => setSecret(e.target.value)} /><button className="btn" onClick={async () => { await api.setKey('oauth:google' as any, secret); setSecret(''); await refreshSettings(); toast('Saved', 'ok') }}>{secret ? 'Save' : s._keys['oauth:google'] ? 'Remove' : 'Save'}</button></div></div>}
+      {(!which || which === 'discord') && <div><b>Discord</b> · <a className="text-accent underline" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">Discord Developer Portal</a> → New Application → OAuth2 → add redirect <code className="inline">{help.discord}</code>.
+        <input className="inp mt-1" placeholder="Discord client ID" value={s.discordClientId} onChange={e => patch({ discordClientId: e.target.value.trim() })} /></div>}
+    </div>
+  )
+}
+
+function AccountCard() {
+  const acc = useStore(x => x.account); const [setup, setSetup] = useState(false); const [f, setF] = useState(acc?.firstName || ''); const [l, setL] = useState(acc?.lastName || '')
+  useEffect(() => { setF(acc?.firstName || ''); setL(acc?.lastName || '') }, [acc?.id, acc?.firstName, acc?.lastName])
   if (acc) return (
-    <div className="card flex items-center gap-3">
-      {acc.avatar ? <img src={acc.avatar} className="w-12 h-12 rounded-full" /> : <span className="w-12 h-12 rounded-full bg-accent grid place-items-center text-xl font-bold">{acc.name.slice(0, 1)}</span>}
-      <div className="flex-1"><div className="font-medium">{acc.name}</div><div className="text-mute text-xs">{acc.email || ''} · signed in with {acc.provider === 'google' ? 'Google' : 'Discord'}</div></div>
-      <button className="btn" onClick={async () => { await api.signOut(); setState({ account: null }) }}>Sign out</button>
+    <div className="card">
+      <div className="flex items-center gap-3">
+        {acc.avatar ? <img src={acc.avatar} className="w-12 h-12 rounded-full" /> : <span className="w-12 h-12 rounded-full bg-accent grid place-items-center text-xl font-bold">{acc.firstName.slice(0, 1)}</span>}
+        <div className="flex-1"><div className="font-medium">{acc.name}</div><div className="text-mute text-xs">{acc.email || ''} · signed in with {acc.provider === 'google' ? 'Google' : 'Discord'}</div></div>
+        <button className="btn" onClick={async () => { await api.signOut(); setState({ account: null }); setState({ settings: await api.setSettings({ welcomeDone: false }) }) }}>Sign out</button>
+      </div>
+      <div className="flex gap-2 mt-3"><input className="inp" placeholder="First name" value={f} onChange={e => setF(e.target.value)} /><input className="inp" placeholder="Last name" value={l} onChange={e => setL(e.target.value)} />
+        <button className="btn" disabled={!f.trim() || (f === acc.firstName && l === acc.lastName)} onClick={async () => { try { setState({ account: await api.setName(f, l) }); toast('Name updated', 'ok') } catch (e: any) { toast(e.message, 'error') } }}>Save name</button></div>
     </div>)
   return (
     <div className="card">
       <div className="font-medium mb-1">Account</div>
       <div className="text-mute text-xs mb-3">Signing in shows your name and picture and is saved on this computer only. It does not unlock AI models - those use the API keys below. No token is stored.</div>
-      <div className="flex gap-2 flex-wrap">
-        <button className="btn btn-primary" disabled={!ready.google || !!busy} onClick={() => go('google')} title={ready.google ? '' : 'Set up the Google client first (below)'}>{busy === 'google' ? 'Waiting for browser…' : 'Continue with Google'}</button>
-        <button className="btn btn-primary" disabled={!ready.discord || !!busy} onClick={() => go('discord')} title={ready.discord ? '' : 'Set up the Discord client first (below)'}>{busy === 'discord' ? 'Waiting for browser…' : 'Continue with Discord'}</button>
-        <button className="btn" onClick={() => setSetup(!setup)}>{setup ? 'Hide setup' : 'Set up sign-in'}</button>
-      </div>
-      {setup && help && (
-        <div className="mt-3 grid gap-3 text-sm">
-          <div className="text-mute text-xs">Sign-in providers need an app registration that only you can create (free). Paste the IDs here; they stay on this computer.</div>
-          <div><b>Google</b> · <a className="text-accent underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console → Credentials</a> → Create OAuth client ID → type <b>Desktop app</b>.
-            <input className="inp mt-1" placeholder="Google client ID" value={s.googleClientId} onChange={e => patch({ googleClientId: e.target.value.trim() })} />
-            <div className="flex gap-2 mt-1"><input className="inp" type="password" placeholder={s._keys['oauth:google'] ? '•••••••• client secret saved' : 'Google client secret'} value={secret} onChange={e => setSecret(e.target.value)} /><button className="btn" onClick={async () => { await api.setKey('oauth:google' as any, secret); setSecret(''); await refreshSettings(); toast('Saved', 'ok') }}>{secret ? 'Save' : s._keys['oauth:google'] ? 'Remove' : 'Save'}</button></div></div>
-          <div><b>Discord</b> · <a className="text-accent underline" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">Discord Developer Portal</a> → New Application → OAuth2 → add redirect <code className="inline">{help.discord}</code>.
-            <input className="inp mt-1" placeholder="Discord client ID" value={s.discordClientId} onChange={e => patch({ discordClientId: e.target.value.trim() })} /></div>
-        </div>)}
+      <button className="btn btn-primary" onClick={() => api.setSettings({ welcomeDone: false }).then(st => setState({ settings: st }))}>Open sign-in screen</button>
+      <button className="btn ml-2" onClick={() => setSetup(!setup)}>{setup ? 'Hide setup' : 'Set up sign-in'}</button>
+      {setup && <div className="mt-3"><OAuthSetup /></div>}
     </div>
   )
 }

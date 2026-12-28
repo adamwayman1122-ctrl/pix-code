@@ -1,5 +1,5 @@
 import { checkAndOffer } from './updater'
-import { signIn, signOut, getAccount, clientSecretFor, redirectHelp, type AuthProvider } from './auth'
+import { signIn, signOut, getAccount, setName, clientSecretFor, redirectHelp, type AuthProvider } from './auth'
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, desktopCapturer, session, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -94,6 +94,7 @@ function register() {
     if (provider !== 'google' && provider !== 'discord') throw new Error('bad provider'); const st = loadSettings()
     return signIn(provider, { clientId: provider === 'google' ? st.googleClientId : st.discordClientId, clientSecret: provider === 'google' ? clientSecretFor('google') : undefined })
   })
+  handle('auth:setname', (first: string, last: string) => setName(String(first || ''), String(last || '')))
   handle('auth:signout', () => { signOut(); return true })
   handle('app:version', () => app.getVersion())
   handle('app:checkUpdate', async () => { const w = from() ? BrowserWindow.fromWebContents(from()) : null; return checkAndOffer(w, true) })

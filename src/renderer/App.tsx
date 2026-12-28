@@ -18,6 +18,7 @@ import { Settings } from './views/Settings'
 import { Memory } from './views/Memory'
 import { Browser } from './views/Browser'
 import { Live } from './components/Live'
+import { Welcome } from './components/Welcome'
 import { GadgetsMenu } from './components/Gadgets'
 import { openProject } from './lib/actions'
 import { Logo } from './components/Sidebar'
@@ -78,7 +79,7 @@ export default function App() {
         {view === 'home' && <Home />}{view === 'new' && <NewProject />}{view === 'studio' && <Studio />}{view === 'design' && <Design />}{view === 'github' && <GitHub />}{view === 'settings' && <Settings />}{view === 'memory' && <Memory />}{view === 'browser' && <Browser />}
       </main>
       {chatOpen && <><div className="w-1 cursor-col-resize hover:bg-accent/60 shrink-0" onMouseDown={dragC} /><div style={{ width: chatW }} className="shrink-0"><Chat /></div></>}
-      <DiffModal /><GadgetsMenu /><Live /><Dialogs /><Toasts />
+      {settings && settings.welcomeDone === false && <Welcome />}<DiffModal /><GadgetsMenu /><Live /><Dialogs /><Toasts />
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { app, shell } from 'electron'
 import { getSecret } from './store'
 
 export type AuthProvider = 'google' | 'discord'
-export interface Account { provider: AuthProvider; id: string; name: string; email?: string; avatar?: string; signedInAt: number }
+export interface Account { provider: AuthProvider; id: string; name: string; firstName: string; lastName: string; email?: string; avatar?: string; signedInAt: number }
 export interface AuthEndpoints { auth: string; token: string; user: string; scope: string; fixedPort?: number; needsSecret: boolean }
 
 /** Real OAuth 2.0 authorization-code + PKCE endpoints. Only identity scopes are requested; tokens are discarded after the profile is read. */
@@ -13,6 +13,12 @@ export const ENDPOINTS: Record<AuthProvider, AuthEndpoints> = {
 }
 export const redirectHelp = { google: 'http://127.0.0.1 (any port - a "Desktop app" client allows this automatically)', discord: 'http://127.0.0.1:53682/callback' }
 
+/** "Jane Q Doe" -> { first: 'Jane', last: 'Q Doe' }. Used when a provider gives only one display name. */
+export function splitName(full: string): { first: string; last: string } { const p = full.trim().split(/\s+/).filter(Boolean); return { first: p[0] || '', last: p.slice(1).join(' ') } }
+export function setName(first: string, last: string): Account | null {
+  const a = getAccount(); if (!a) return null; first = first.trim().slice(0, 60); last = last.trim().slice(0, 60); if (!first) throw new Error('First name is required')
+  const n: Account = { ...a, firstName: first, lastName: last, name: [first, last].filter(Boolean).join(' ') }; fs.writeFileSync(file(), JSON.stringify(n), { mode: 0o600 }); return n
+}
 const b64u = (b: Buffer) => b.toString('base64url')
 export function pkce() { const verifier = b64u(crypto.randomBytes(48)); return { verifier, challenge: b64u(crypto.createHash('sha256').update(verifier).digest()) } }
 export function buildAuthUrl(ep: AuthEndpoints, clientId: string, redirect: string, state: string, challenge: string) {
@@ -59,9 +65,14 @@ export async function signIn(provider: AuthProvider, o: SignInOpts): Promise<Acc
   const ur = await fetch(ep.user, { headers: { authorization: `Bearer ${tj.access_token}` }, signal: AbortSignal.timeout(15000) }); const uj: any = await ur.json().catch(() => ({}))
   if (!ur.ok) throw new Error('Could not read your profile (' + ur.status + ')')
   // tj.access_token is intentionally never stored: this is identity only.
-  const acc: Account = provider === 'google'
-    ? { provider, id: String(uj.sub), name: uj.name || uj.email || 'Google user', email: uj.email, avatar: await avatarData(uj.picture), signedInAt: Date.now() }
-    : { provider, id: String(uj.id), name: uj.global_name || uj.username || 'Discord user', avatar: await avatarData(uj.avatar ? `https://cdn.discordapp.com/avatars/${uj.id}/${uj.avatar}.png?size=128` : undefined), signedInAt: Date.now() }
+  let acc: Account
+  if (provider === 'google') {
+    const sp = splitName(uj.name || ''); const first = uj.given_name || sp.first || String(uj.email || 'Google user').split('@')[0]; const last = uj.family_name ?? sp.last
+    acc = { provider, id: String(uj.sub), firstName: first, lastName: last, name: [first, last].filter(Boolean).join(' '), email: uj.email, avatar: await avatarData(uj.picture), signedInAt: Date.now() }
+  } else {
+    const sp = splitName(uj.global_name || uj.username || 'Discord user')
+    acc = { provider, id: String(uj.id), firstName: sp.first, lastName: sp.last, name: [sp.first, sp.last].filter(Boolean).join(' '), avatar: await avatarData(uj.avatar ? `https://cdn.discordapp.com/avatars/${uj.id}/${uj.avatar}.png?size=128` : undefined), signedInAt: Date.now() }
+  }
   if (!acc.id || acc.id === 'undefined') throw new Error('The provider returned no account id')
   fs.writeFileSync(file(), JSON.stringify(acc), { mode: 0o600 }); return acc
 }

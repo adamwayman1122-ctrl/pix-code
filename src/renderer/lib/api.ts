@@ -7,7 +7,7 @@ export type FullSettings = Settings & { _keys: Record<string, boolean>; _secure:
 export interface TemplateInfo { id: string; group: string; title: string; description: string; profile: string }
 export type Reading = { binary: boolean; content: string; size: number }
 
-export interface Account { provider: 'google' | 'discord'; id: string; name: string; email?: string; avatar?: string; signedInAt: number }
+export interface Account { provider: 'google' | 'discord'; id: string; name: string; firstName: string; lastName: string; email?: string; avatar?: string; signedInAt: number }
 export interface CustomTool { id: string; name: string; description: string; icon: string; schema: any; code: string; status: 'pending' | 'approved'; created: number }
 export interface Snapshot { id: string; label: string; ts: number; files: number; bytes: number }
 export interface ChatHit { conv: ConvInfo; project: string | null; snippet: string; role: string }
@@ -70,6 +70,7 @@ export const api = {
   account: (): Promise<Account | null> => inv('auth:get'),
   authHelp: (): Promise<{ google: string; discord: string }> => inv('auth:help'),
   signIn: (p: 'google' | 'discord'): Promise<Account> => inv('auth:signin', p),
+  setName: (first: string, last: string): Promise<Account> => inv('auth:setname', first, last),
   signOut: () => inv('auth:signout'),
   version: (): Promise<string> => inv('app:version'),
   checkUpdate: () => inv('app:checkUpdate'),
