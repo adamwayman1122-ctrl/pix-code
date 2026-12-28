@@ -91,6 +91,7 @@ assert.equal(fz.fuzzyFilter(fl, 'apptsx', x => x)[0], 'src/renderer/App.tsx'); a
   assert.equal((await im.generateImageWith('stability', keys, { prompt: 'a dog', size: '1792x1024', openaiBase: '' })).b64, 'U1RBQklMSVRZ'); assert.equal(seen[1].h.authorization, 'Bearer sk'); const mp = seen[1].body.toString(); assert.ok(mp.includes('a dog') && mp.includes('16:9'), 'aspect ratio derived from size')
   await assert.rejects(im.generateImageWith('openai', keys, { prompt: 'x', openaiBase: ib2 }), /No OpenAI API key/); isrv.close()
 }
+const pf = await load('src/shared/profiles.ts'); assert.ok(/never build cheats/i.test(pf.PROFILES.game.prompt) && /Roblox/.test(pf.PROFILES.game.prompt) && /never write cheats/i.test(pf.PROFILES.fivem.prompt)); assert.ok(/do not create cheats/i.test(pf.BASE_PROMPT('/p', 'en')))
 // usage summary + budget math
 const st = await load('src/main/store.ts'); const now = new Date(2026, 5, 15, 12).getTime(); const D = 86400000
 const rows = [{ ts: now, provider: 'openai', model: 'gpt-4o', inT: 1000, outT: 500, cost: 0.02 }, { ts: now - D, provider: 'openai', model: 'gpt-4o', inT: 10, outT: 10, cost: 0.01 }, { ts: now - 3 * D, provider: 'x', model: 'unk', inT: 5, outT: 5, cost: null }, { ts: now - 90 * D, provider: 'old', model: 'old', inT: 1, outT: 1, cost: 5 }]
