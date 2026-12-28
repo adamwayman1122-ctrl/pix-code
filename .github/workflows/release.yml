@@ -1,0 +1,19 @@
+name: Release (Windows / macOS / Linux)
+on:
+  push: { tags: ['v*'] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    strategy:
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build
+      # npmRebuild=true compiles the native PTY terminal for each OS
+      - run: npx electron-builder --publish always -c.npmRebuild=true
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
