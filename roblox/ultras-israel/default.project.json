@@ -1,0 +1,33 @@
+{
+  "name": "UltrasIsrael",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Remotes": {
+        "$className": "Folder",
+        "Action": { "$className": "RemoteEvent" },
+        "Notify": { "$className": "RemoteEvent" },
+        "Chant": { "$className": "RemoteEvent" },
+        "Fx": { "$className": "RemoteEvent" }
+      },
+      "State": { "$className": "Configuration" }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": { "CharacterWalkSpeed": 18 },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 19.2,
+        "Brightness": 2,
+        "Ambient": [0.36, 0.38, 0.45],
+        "OutdoorAmbient": [0.42, 0.44, 0.52],
+        "GlobalShadows": true
+      },
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.5, "Size": 24, "Threshold": 1.6 } }
+    }
+  }
+}
