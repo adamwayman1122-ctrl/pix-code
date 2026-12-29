@@ -1,0 +1,190 @@
+local EV = 'pix_mda_vaccines:'
+local sessions = {}  -- [player] = session; medic and patient share the same table
+local cooldown = {}
+
+local function send(name, src, ...) TriggerClientEvent(EV .. name, src, ...) end
+local function notify(src, kind, text) send('notify', src, kind, text) end
+
+-- Records -------------------------------------------------------------------
+local function load(identifier)
+    local raw = GetResourceKvpString('card:' .. identifier)
+    return raw and json.decode(raw) or {}
+end
+
+local function save(identifier, records)
+    SetResourceKvp('card:' .. identifier, json.encode(records))
+end
+
+local function cardOf(src)
+    local identifier = Bridge.identifier(src)
+    if not identifier then return nil end
+    local now = os.time()
+    return { id = src, name = Bridge.name(src), now = now, vaccines = Logic.card(load(identifier), now) }
+end
+
+-- Helpers -------------------------------------------------------------------
+local function distance(a, b)
+    local pa, pb = GetPlayerPed(a), GetPlayerPed(b)
+    if pa == 0 or pb == 0 or GetPlayerRoutingBucket(a) ~= GetPlayerRoutingBucket(b) then return math.huge end
+    return #(GetEntityCoords(pa) - GetEntityCoords(pb))
+end
+
+local function nearby(src)
+    local list = {}
+    for _, id in ipairs(GetPlayers()) do
+        id = tonumber(id)
+        if id ~= src or Config.AllowSelf then
+            local d = distance(src, id)
+            if d <= Config.Distance then list[#list + 1] = { id = id, distance = d } end
+        end
+    end
+    table.sort(list, function(a, b) return a.distance < b.distance end)
+    return list
+end
+
+local function limited(src, action, ms)
+    local key, now = src .. action, GetGameTimer()
+    if cooldown[key] and now - cooldown[key] < ms then return true end
+    cooldown[key] = now
+    return false
+end
+
+local function finish(s, kind, medicText, patientText)
+    if s.closed then return end
+    s.closed = true
+    for _, id in ipairs({ s.medic, s.patient }) do
+        if sessions[id] == s then
+            sessions[id] = nil
+            send('stop', id)
+        end
+    end
+    if medicText then notify(s.medic, kind, medicText) end
+    if patientText and s.patient ~= s.medic then notify(s.patient, kind, patientText) end
+end
+
+-- Returns an error text when the dose may not be given right now.
+local function problem(s)
+    if not Bridge.isMedic(s.medic) then return 'אין לך הרשאה לחסן' end
+    if Bridge.identifier(s.patient) ~= s.identifier then return 'המטופל לא זמין' end
+    if distance(s.medic, s.patient) > Config.Distance then return 'המטופל רחוק מדי' end
+    local state = Logic.status(s.vaccine, load(s.identifier)[s.vaccine.id], os.time())
+    if state.status == 'full' then return 'המטופל כבר מחוסן במלואו' end
+    if not state.canGive then return 'עוד לא עבר מספיק זמן מהמנה הקודמת' end
+end
+
+local function inject(s)
+    s.stage = 'inject'
+    send('inject', s.medic, 'medic', s.vaccine.label, Config.InjectTime)
+    if s.patient ~= s.medic then
+        send('inject', s.patient, 'patient', s.vaccine.label, Config.InjectTime)
+    end
+
+    SetTimeout(Config.InjectTime, function()
+        if s.closed then return end
+        local err = problem(s)
+        if err then return finish(s, 'error', err, 'החיסון בוטל') end
+        if not Bridge.charge(s.patient, s.vaccine.price) then
+            return finish(s, 'error', 'למטופל אין מספיק כסף בבנק', 'אין לך מספיק כסף בבנק')
+        end
+
+        local records = load(s.identifier)
+        local history = records[s.vaccine.id] or {}
+        history[#history + 1] = { time = os.time(), medic = Bridge.name(s.medic) }
+        records[s.vaccine.id] = history
+        save(s.identifier, records)
+
+        local state = Logic.status(s.vaccine, history, os.time())
+        local dose = ('%s, מנה %d מתוך %d'):format(s.vaccine.label, state.doses, state.required)
+        finish(s, 'success', 'החיסון ניתן: ' .. dose, 'חוסנת: ' .. dose)
+        TriggerEvent(EV .. 'vaccinated', s.patient, s.vaccine.id, state.status, s.medic)
+    end)
+end
+
+-- Events --------------------------------------------------------------------
+RegisterNetEvent(EV .. 'openPanel', function()
+    local src = source
+    if limited(src, 'panel', 500) then return end
+    if not Bridge.isMedic(src) then return notify(src, 'error', 'הפאנל מיועד לצוות מד"א בלבד') end
+    local patients = {}
+    for _, p in ipairs(nearby(src)) do
+        patients[#patients + 1] = cardOf(p.id)
+    end
+    send('panel', src, patients)
+end)
+
+RegisterNetEvent(EV .. 'openCard', function()
+    local src = source
+    if limited(src, 'card', 500) then return end
+    local card = cardOf(src)
+    if card then send('card', src, card) end
+end)
+
+RegisterNetEvent(EV .. 'showCard', function()
+    local src = source
+    if limited(src, 'show', 3000) then return end
+    local target
+    for _, p in ipairs(nearby(src)) do
+        if p.id ~= src then target = p.id break end
+    end
+    if not target then return notify(src, 'error', 'אין אף אחד לידך') end
+    local card = cardOf(src)
+    if not card then return end
+    send('shownCard', target, card)
+    notify(src, 'success', 'הצגת את פנקס החיסונים')
+end)
+
+RegisterNetEvent(EV .. 'request', function(patient, vaccineId)
+    local src = source
+    if limited(src, 'request', 1000) then return end
+    patient = tonumber(patient)
+    local vaccine = Logic.find(vaccineId)
+    if not patient or not vaccine or (patient == src and not Config.AllowSelf) then return end
+    if not Bridge.isMedic(src) then return notify(src, 'error', 'אין לך הרשאה לחסן') end
+    if sessions[src] or sessions[patient] then return notify(src, 'error', 'אחד מכם כבר באמצע חיסון') end
+
+    local identifier = GetPlayerName(patient) and Bridge.identifier(patient)
+    if not identifier then return notify(src, 'error', 'המטופל לא זמין') end
+
+    local s = { medic = src, patient = patient, vaccine = vaccine, identifier = identifier, stage = 'consent' }
+    local err = problem(s)
+    if err then return notify(src, 'error', err) end
+
+    sessions[src], sessions[patient] = s, s
+    send('closePanel', src)
+    if patient == src then return inject(s) end
+
+    notify(src, 'info', 'ממתין לאישור של ' .. Bridge.name(patient))
+    send('consent', patient, {
+        medic = Bridge.name(src), vaccine = vaccine.label, seconds = Config.ConsentTime,
+        price = Config.ChargePatient and vaccine.price or 0,
+    })
+    SetTimeout(Config.ConsentTime * 1000, function()
+        if s.stage == 'consent' then finish(s, 'error', 'המטופל לא ענה', 'הבקשה לחיסון פגה') end
+    end)
+end)
+
+RegisterNetEvent(EV .. 'answer', function(accepted)
+    local s = sessions[source]
+    if not s or s.patient ~= source or s.stage ~= 'consent' then return end
+    if accepted ~= true then return finish(s, 'error', 'המטופל סירב לחיסון', 'סירבת לחיסון') end
+    local err = problem(s)
+    if err then return finish(s, 'error', err, 'החיסון בוטל') end
+    inject(s)
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    if sessions[src] then finish(sessions[src], 'error', 'החיסון בוטל, השחקן התנתק', 'החיסון בוטל, החובש התנתק') end
+    for _, action in ipairs({ 'panel', 'card', 'show', 'request' }) do cooldown[src .. action] = nil end
+end)
+
+-- Exports for other resources -------------------------------------------------
+-- exports.pix_mda_vaccines:IsVaccinated(source, 'flu') -> boolean
+exports('IsVaccinated', function(src, vaccineId)
+    local vaccine, identifier = Logic.find(vaccineId), Bridge.identifier(src)
+    if not vaccine or not identifier then return false end
+    return Logic.status(vaccine, load(identifier)[vaccineId], os.time()).status == 'full'
+end)
+
+-- exports.pix_mda_vaccines:GetCard(source) -> { name, vaccines = {...} } | nil
+exports('GetCard', cardOf)

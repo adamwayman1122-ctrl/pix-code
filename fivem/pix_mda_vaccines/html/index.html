@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>MDA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="star" viewBox="0 0 48 48">
+  <path d="M24 5 40.5 33.5H7.5zM24 43 7.5 14.5h33z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+</symbol></svg>
+
+<main id="panel" class="window" hidden>
+  <header>
+    <svg class="star"><use href="#star"/></svg>
+    <h1>מד"א | עמדת חיסונים</h1>
+    <button id="refresh">רענון</button>
+    <button class="close" aria-label="סגירה">✕</button>
+  </header>
+  <div class="columns">
+    <nav id="patients"></nav>
+    <section id="patient"></section>
+  </div>
+</main>
+
+<main id="card" class="window small" hidden>
+  <header>
+    <svg class="star"><use href="#star"/></svg>
+    <h1>פנקס חיסונים</h1>
+    <button class="close" aria-label="סגירה">✕</button>
+  </header>
+  <section id="cardBody"></section>
+  <footer><button id="show" class="primary">הצג לשחקן הקרוב</button></footer>
+</main>
+
+<aside id="shown" class="window small" hidden>
+  <header><svg class="star"><use href="#star"/></svg><h1>הציגו לך פנקס חיסונים</h1></header>
+  <section id="shownBody"></section>
+</aside>
+
+<div id="consent" hidden>
+  <strong id="consentTitle"></strong>
+  <p id="consentText"></p>
+  <div class="keys"><span><kbd>Y</kbd> אישור</span><span><kbd>X</kbd> סירוב</span></div>
+  <div class="bar"><i></i></div>
+</div>
+
+<div id="progress" hidden><span></span><div class="bar"><i></i></div></div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
