@@ -3,8 +3,6 @@ const resource = typeof GetParentResourceName === 'function' ? GetParentResource
 const post = (name, data = {}) => fetch(`https://${resource}/${name}`, { method: 'POST', body: JSON.stringify(data) }).catch(() => {});
 
 const STATUS = { none: 'לא מחוסן', partial: 'חלקי', full: 'מחוסן', expired: 'פג תוקף' };
-let patients = [];
-let selected = null;
 let shownTimer;
 
 // Player names are untrusted, so text only ever goes in through textContent.
@@ -31,7 +29,7 @@ function detail(v, now) {
   return `ניתן ב-${date(v.lastTime)} ע"י ${v.lastMedic}, ${v.expires ? `בתוקף עד ${date(v.expires)}` : 'תקף לתמיד'}`;
 }
 
-function rows(card, withActions) {
+function rows(card) {
   return card.vaccines.map((v) => {
     const row = el('div', 'row');
     const info = el('div', 'info');
@@ -41,29 +39,16 @@ function rows(card, withActions) {
     for (let i = 0; i < v.required; i++) doses.append(el('i', i < v.doses ? 'on' : ''));
     info.append(title, doses, el('p', '', detail(v, card.now)));
     row.append(info, el('span', `tag ${v.status}`, STATUS[v.status]));
-    if (withActions) {
-      const button = el('button', 'primary', v.price ? `חסן, $${v.price}` : 'חסן');
-      button.disabled = !v.canGive;
-      button.onclick = () => post('request', { patient: card.id, vaccine: v.id });
-      row.append(button);
-    }
     return row;
   });
 }
 
-function renderPanel() {
-  const current = patients.find((p) => p.id === selected) || patients[0];
-  selected = current ? current.id : null;
-  $('patients').replaceChildren(...patients.map((p) => {
-    const button = el('button', '', p.name);
-    button.append(el('small', '', `מזהה ${p.id}`));
-    button.setAttribute('aria-current', p.id === selected);
-    button.onclick = () => { selected = p.id; renderPanel(); };
-    return button;
-  }));
-  $('patient').replaceChildren(...(current
-    ? [el('h2', '', current.name), ...rows(current, true)]
-    : [el('p', 'empty', 'אין מטופלים לידך. התקרב לשחקן ולחץ על רענון.')]));
+function keys(...pairs) {
+  return pairs.map(([key, text]) => {
+    const item = el('span');
+    item.append(el('kbd', '', key), ` ${text}`);
+    return item;
+  });
 }
 
 function run(bar, ms) {
@@ -71,10 +56,29 @@ function run(bar, ms) {
   return bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, fill: 'forwards' });
 }
 
-function hideWindows() { $('panel').hidden = $('card').hidden = true; }
+function hideWindows() { $('kit').hidden = $('card').hidden = true; }
 
 const actions = {
-  panel(data) { patients = data; hideWindows(); $('panel').hidden = false; renderPanel(); },
+  kit(vaccines) {
+    hideWindows();
+    $('kitBody').replaceChildren(...vaccines.map((v) => {
+      const row = el('div', 'row');
+      const info = el('div', 'info');
+      info.append(el('strong', '', v.label), el('p', '', v.description));
+      const button = el('button', 'primary', 'קח מזרק');
+      button.onclick = () => post('take', { vaccine: v.id });
+      row.append(info, button);
+      return row;
+    }));
+    $('kit').hidden = false;
+  },
+  // No data: the syringe is no longer being carried.
+  hint(data) {
+    $('hint').hidden = !data;
+    if (!data) return;
+    $('hint').querySelector('strong').textContent = data.ready ? `מזרק ${data.label} מוכן` : `מזרק ${data.label} ביד, גש לאדם שתרצה לחסן`;
+    $('hint').querySelector('.keys').replaceChildren(...keys(...(data.ready ? [['E', 'הזרק לזרוע']] : []), ['X', 'החזר לתיק']));
+  },
   card(data) {
     hideWindows();
     $('cardBody').replaceChildren(el('h2', '', data.name), ...rows(data));
@@ -95,11 +99,16 @@ const actions = {
   },
   consentEnd() { $('consent').hidden = true; },
   progress(data) {
-    $('progress').querySelector('span').textContent = data.role === 'medic' ? `נותן חיסון: ${data.label}` : `מקבל חיסון: ${data.label}`;
+    $('hint').hidden = true;
+    $('progress').querySelector('span').textContent = data.role === 'medic' ? `ניגש לזרוע: ${data.label}` : `מקבל חיסון: ${data.label}. עמוד במקום`;
     $('progress').hidden = false;
     run($('progress').querySelector('i'), data.ms);
   },
-  stop() { $('consent').hidden = $('progress').hidden = true; },
+  plunger(data) {
+    $('progress').querySelector('span').replaceChildren(...keys(['E', 'החזק לחוץ עד שהמזרק מתרוקן']));
+    run($('progress').querySelector('i'), data.ms);
+  },
+  stop() { $('consent').hidden = $('progress').hidden = $('hint').hidden = true; },
   notify(data) {
     const toast = el('div', `toast ${data.kind}`, data.text);
     $('toasts').append(toast);
@@ -110,5 +119,4 @@ const actions = {
 window.addEventListener('message', ({ data }) => actions[data.action]?.(data.data));
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('close'); });
 document.querySelectorAll('.close').forEach((b) => { b.onclick = () => post('close'); });
-$('refresh').onclick = () => post('refresh');
 $('show').onclick = () => post('showCard');

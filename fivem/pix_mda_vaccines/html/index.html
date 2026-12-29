@@ -10,17 +10,13 @@
   <path d="M24 5 40.5 33.5H7.5zM24 43 7.5 14.5h33z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
 </symbol></svg>
 
-<main id="panel" class="window" hidden>
+<main id="kit" class="window small" hidden>
   <header>
     <svg class="star"><use href="#star"/></svg>
-    <h1>מד"א | עמדת חיסונים</h1>
-    <button id="refresh">רענון</button>
+    <h1>תיק חיסונים</h1>
     <button class="close" aria-label="סגירה">✕</button>
   </header>
-  <div class="columns">
-    <nav id="patients"></nav>
-    <section id="patient"></section>
-  </div>
+  <section id="kitBody"></section>
 </main>
 
 <main id="card" class="window small" hidden>
@@ -44,6 +40,8 @@
   <div class="keys"><span><kbd>Y</kbd> אישור</span><span><kbd>X</kbd> סירוב</span></div>
   <div class="bar"><i></i></div>
 </div>
+
+<div id="hint" hidden><strong></strong><div class="keys"></div></div>
 
 <div id="progress" hidden><span></span><div class="bar"><i></i></div></div>
 <div id="toasts"></div>

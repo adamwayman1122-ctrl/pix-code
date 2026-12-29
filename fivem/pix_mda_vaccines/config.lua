@@ -8,11 +8,11 @@ Config.Jobs = { ambulance = true, mda = true }
 Config.RequireDuty = true            -- רק QBCore / Qbox
 Config.AcePermission = 'mda.vaccines' -- עובד בכל framework, גם בלי העבודה
 
-Config.PanelCommand = 'vaccine'      -- פאנל לצוות מד"א
+Config.PanelCommand = 'vaccine'      -- תיק החיסונים של צוות מד"א
 Config.CardCommand = 'vaccinecard'   -- פנקס חיסונים לכל שחקן
 
-Config.Distance = 4.0                -- מרחק מקסימלי מהמטופל (מטרים)
-Config.InjectTime = 6000             -- משך ההזרקה (מילישניות)
+Config.Distance = 2.0                -- מרחק מקסימלי מהמטופל (מטרים)
+Config.InjectTime = 6000             -- משך ההזרקה כולל ההתקרבות (מילישניות, לפחות 4000)
 Config.ConsentTime = 20              -- כמה שניות יש למטופל לאשר
 Config.AllowSelf = false             -- true = אפשר לחסן את עצמך (נוח לבדיקות)
 Config.ChargePatient = true          -- חיוב המטופל מהבנק לפי המחיר

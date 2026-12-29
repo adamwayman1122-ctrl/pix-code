@@ -29,11 +29,13 @@ local function distance(a, b)
     return #(GetEntityCoords(pa) - GetEntityCoords(pb))
 end
 
+local function inVehicle(src) return GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 end
+
 local function nearby(src)
     local list = {}
     for _, id in ipairs(GetPlayers()) do
         id = tonumber(id)
-        if id ~= src or Config.AllowSelf then
+        if id ~= src then
             local d = distance(src, id)
             if d <= Config.Distance then list[#list + 1] = { id = id, distance = d } end
         end
@@ -67,6 +69,7 @@ local function problem(s)
     if not Bridge.isMedic(s.medic) then return 'אין לך הרשאה לחסן' end
     if Bridge.identifier(s.patient) ~= s.identifier then return 'המטופל לא זמין' end
     if distance(s.medic, s.patient) > Config.Distance then return 'המטופל רחוק מדי' end
+    if inVehicle(s.medic) or inVehicle(s.patient) then return 'אי אפשר לחסן בתוך רכב' end
     local state = Logic.status(s.vaccine, load(s.identifier)[s.vaccine.id], os.time())
     if state.status == 'full' then return 'המטופל כבר מחוסן במלואו' end
     if not state.canGive then return 'עוד לא עבר מספיק זמן מהמנה הקודמת' end
@@ -74,9 +77,9 @@ end
 
 local function inject(s)
     s.stage = 'inject'
-    send('inject', s.medic, 'medic', s.vaccine.label, Config.InjectTime)
+    send('inject', s.medic, 'medic', s.patient, s.vaccine.label, Config.InjectTime)
     if s.patient ~= s.medic then
-        send('inject', s.patient, 'patient', s.vaccine.label, Config.InjectTime)
+        send('inject', s.patient, 'patient', s.medic, s.vaccine.label, Config.InjectTime)
     end
 
     SetTimeout(Config.InjectTime, function()
@@ -101,15 +104,12 @@ local function inject(s)
 end
 
 -- Events --------------------------------------------------------------------
-RegisterNetEvent(EV .. 'openPanel', function()
+RegisterNetEvent(EV .. 'openKit', function()
     local src = source
-    if limited(src, 'panel', 500) then return end
-    if not Bridge.isMedic(src) then return notify(src, 'error', 'הפאנל מיועד לצוות מד"א בלבד') end
-    local patients = {}
-    for _, p in ipairs(nearby(src)) do
-        patients[#patients + 1] = cardOf(p.id)
-    end
-    send('panel', src, patients)
+    if limited(src, 'kit', 500) then return end
+    if not Bridge.isMedic(src) then return notify(src, 'error', 'תיק החיסונים מיועד לצוות מד"א בלבד') end
+    if sessions[src] then return notify(src, 'error', 'אתה כבר באמצע חיסון') end
+    send('kit', src)
 end)
 
 RegisterNetEvent(EV .. 'openCard', function()
@@ -122,10 +122,8 @@ end)
 RegisterNetEvent(EV .. 'showCard', function()
     local src = source
     if limited(src, 'show', 3000) then return end
-    local target
-    for _, p in ipairs(nearby(src)) do
-        if p.id ~= src then target = p.id break end
-    end
+    local nearest = nearby(src)[1]
+    local target = nearest and nearest.id
     if not target then return notify(src, 'error', 'אין אף אחד לידך') end
     local card = cardOf(src)
     if not card then return end
@@ -150,7 +148,6 @@ RegisterNetEvent(EV .. 'request', function(patient, vaccineId)
     if err then return notify(src, 'error', err) end
 
     sessions[src], sessions[patient] = s, s
-    send('closePanel', src)
     if patient == src then return inject(s) end
 
     notify(src, 'info', 'ממתין לאישור של ' .. Bridge.name(patient))
@@ -172,10 +169,18 @@ RegisterNetEvent(EV .. 'answer', function(accepted)
     inject(s)
 end)
 
+-- The medic let go of the syringe before the dose was in.
+RegisterNetEvent(EV .. 'abort', function()
+    local s = sessions[source]
+    if s and s.medic == source and s.stage == 'inject' then
+        finish(s, 'error', 'הוצאת את המחט מוקדם מדי, החיסון לא ניתן', 'ההזרקה הופסקה, לא חויבת')
+    end
+end)
+
 AddEventHandler('playerDropped', function()
     local src = source
     if sessions[src] then finish(sessions[src], 'error', 'החיסון בוטל, השחקן התנתק', 'החיסון בוטל, החובש התנתק') end
-    for _, action in ipairs({ 'panel', 'card', 'show', 'request' }) do cooldown[src .. action] = nil end
+    for _, action in ipairs({ 'kit', 'card', 'show', 'request' }) do cooldown[src .. action] = nil end
 end)
 
 -- Exports for other resources -------------------------------------------------
