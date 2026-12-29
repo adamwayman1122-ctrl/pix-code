@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Sign atlas</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* One 1024x1024 texture: shop sign (0-256), order board (256-768), station labels (768-1024). world.lua uses the same areas. */
+* { box-sizing: border-box; margin: 0; }
+body { width: 1024px; height: 1024px; overflow: hidden; font-family: Karantina, Assistant, sans-serif; font-weight: 700; line-height: 1; }
+#sign { height: 256px; background: #2f6b3a; border: 10px solid #f2b22e; color: #fbf3dc; display: flex; align-items: center; justify-content: space-between; padding: 0 34px; }
+#sign svg { width: 176px; height: 190px; flex: none; }
+#sign div { text-align: center; }
+#name { font-size: 138px; white-space: nowrap; }
+#slogan { font-size: 46px; color: #f2b22e; margin-top: 4px; white-space: nowrap; }
+#board { height: 512px; background: #1d2a22; border: 12px solid #5a3a22; color: #fbf3dc; display: grid; grid-template-columns: 1fr 1fr; }
+#board section { padding: 22px 34px; overflow: hidden; }
+#board section + section { border-right: 6px solid #5a3a22; }
+#board h2 { font-size: 72px; }
+#ready h2 { color: #f2b22e; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; font-family: Assistant, sans-serif; font-size: 92px; margin-top: 12px; }
+#ready .nums { color: #8fd16f; }
+#labels { direction: ltr; height: 256px; display: grid; grid-template-columns: repeat(4, 256px); grid-template-rows: 128px 128px; }
+#labels div { background: #fbf3dc; color: #2a1d12; border: 7px solid #c8361d; display: grid; place-items: center; font-size: 56px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="sign"><span id="a"></span><div><p id="name"></p><p id="slogan"></p></div><span id="b"></span></div>
+<div id="board"><section id="ready"><h2>מוכן לאיסוף</h2><div class="nums"></div></section><section id="wait"><h2>בהכנה</h2><div class="nums"></div></section></div>
+<div id="labels"><div>הזמנות</div><div>איסוף</div><div>משמרת</div><div>הרכבת מנה</div><div>הכנת כדורים</div><div>טיגון פלאפל</div><div>חיתוך צ׳יפס</div><div>טיגון צ׳יפס</div></div>
+<script src="food.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+$('#a').innerHTML = $('#b').innerHTML = renderFood('pita', ['chips', 'salad', 'tahini', 'hummus'], [], 6)
+addEventListener('message', e => {
+  const d = e.data
+  if (!d || !d.name) return
+  $('#name').textContent = d.name
+  $('#slogan').textContent = d.slogan
+  // long names are shrunk until they fit
+  let size = 138
+  do { $('#name').style.fontSize = size + 'px'; size -= 6 } while ($('#name').offsetWidth > 590 && size > 40)
+  const orders = Array.isArray(d.orders) ? d.orders : Object.values(d.orders || {})
+  const fill = (sel, status) => { $(sel).innerHTML = orders.filter(o => o.status === status).slice(0, 9).map(o => `<span>${Number(o.number)}</span>`).join('') }
+  fill('#ready .nums', 'ready')
+  fill('#wait .nums', 'waiting')
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+@font-face { font-family: Karantina; font-weight: 700; src: url(fonts/karantina-hebrew-700-normal.woff2); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+@font-face { font-family: Assistant; font-weight: 400; src: url(fonts/assistant-hebrew-400-normal.woff2); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+@font-face { font-family: Assistant; font-weight: 700; src: url(fonts/assistant-hebrew-700-normal.woff2); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+FB1D-FB4F; }
+@font-face { font-family: Assistant; font-weight: 400; src: url(fonts/assistant-latin-400-normal.woff2); unicode-range: U+0000-00FF; }
+@font-face { font-family: Assistant; font-weight: 700; src: url(fonts/assistant-latin-700-normal.woff2); unicode-range: U+0000-00FF; }
