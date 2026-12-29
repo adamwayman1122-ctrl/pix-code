@@ -18,20 +18,12 @@ local function load(name)
     return hash
 end
 
--- Ground height is only trusted if it is close to the restaurant's own height
-local function groundAt(x, y)
-    local loc = World.loc
-    local ok, z = GetGroundZFor_3dCoord(x, y, loc.z + 1.0, false)
-    return ok and math.abs(z - loc.z) < 1.0 and z or loc.z
-end
-
 -- z is where the bottom of the model should rest. Returns the top height and half width/depth.
-local function place(name, x, y, z, turn, lengthwise)
+local function place(name, x, y, z, turn)
     local hash = load(name)
     if not hash then return z, 0.5, 0.5 end
     local min, max = GetModelDimensions(hash)
     local w, d = max.x - min.x, max.y - min.y
-    if lengthwise and d > w then turn, w, d = turn + 90.0, d, w end
     local wx, wy = ToWorld(World.loc, x, y)
     local obj = CreateObjectNoOffset(hash, wx, wy, z - min.z, false, false, false)
     SetEntityHeading(obj, World.loc.h + turn)
@@ -44,70 +36,55 @@ end
 function World.spawn(loc)
     World.loc, World.spawned = loc, true
     local M = Config.Models
-    -- wait for map collision, otherwise the ground height is unknown
+    -- wait for map collision, then rest the floor just above the ground
     local limit = GetGameTimer() + 5000
-    while not GetGroundZFor_3dCoord(loc.x, loc.y, loc.z + 1.0, false) and GetGameTimer() < limit do Wait(100) end
-
-    -- read all ground heights before any prop exists, so props never stand on each other by mistake
-    local function floor(x, y) return groundAt(ToWorld(loc, x, y)) end
-    local ground = { counter = {}, back = {}, tables = {} }
-    for i, x in ipairs({ -2.6, 0.0, 2.6 }) do ground.counter[i] = floor(x, 0.0) end
-    local back = { 'mash', 'fryballs', 'cut', 'frychips' }
-    for i, id in ipairs(back) do ground.back[i] = floor(Points[id].x, 3.3) end
-    for i, t in ipairs(Config.Tables) do ground.tables[i] = floor(t.x, t.y) end
-    World.floor = groundAt(loc.x, loc.y)
-
-    for i, x in ipairs({ -2.6, 0.0, 2.6 }) do
-        local top = place(M.counter, x, 0.0, ground.counter[i], 0.0, true)
-        if i == 1 then
-            place('prop_till_01', x, 0.0, top, 180.0)
-        elseif i == 2 then
-            World.tops.build = top
-            place('prop_food_ketchup', x + 0.45, 0.1, top, 0.0)
-            for n = 1, 3 do
-                local _, _, _, obj = place('prop_food_bs_chips', x + 0.15 + n * 0.1, -0.15, top, 0.0)
-                chipProps[n] = obj
-            end
-        else
-            place('prop_food_bs_tray_01', x, 0.0, top, 0.0)
-            place('prop_food_napkin_01', x + 0.5, 0.0, top, 0.0)
-        end
+    local ok, z = GetGroundZFor_3dCoord(loc.x, loc.y, loc.z + 1.0, false)
+    while not ok and GetGameTimer() < limit do
+        Wait(100)
+        ok, z = GetGroundZFor_3dCoord(loc.x, loc.y, loc.z + 1.0, false)
     end
-    for i, id in ipairs(back) do
-        local x, z = Points[id].x, ground.back[i]
-        if Config.Stations[id].kind == 'fry' then
-            local hash = load(M.fryer)
-            local min, max = vector3(0, 0, 0), vector3(0, 0, 0)
-            if hash then min, max = GetModelDimensions(hash) end
-            -- a small table-top fryer goes on a table, a full-size one stands on the floor
-            if max.z - min.z < 0.75 then z = place(M.worktable, x, 3.3, z, 0.0, true) end
-            World.tops[id] = place(M.fryer, x, 3.3, z, 0.0)
-        else
-            local top = place(M.worktable, x, 3.3, z, 0.0, true)
-            World.tops[id] = top
-            if id == 'mash' then
-                place('v_ret_fh_pot01', x - 0.45, 3.4, top, 0.0)
-                place('prop_cs_bowl_01', x + 0.5, 3.4, top, 0.0)
-            else
-                place('prop_knife', x + 0.3, 3.2, top, 0.0)
-                place('prop_cs_bowl_01', x - 0.45, 3.4, top, 0.0)
-            end
-        end
+    local floor = (ok and math.abs(z - loc.z) < 2.0 and z or loc.z) + 0.06
+    World.floor = floor
+
+    -- our own model (stream/): walls, roof, floor, counter, work tables, fryers and lamps. Its origin is the floor.
+    local shop = load('pix_falafel_shop')
+    if shop then
+        local obj = CreateObjectNoOffset(shop, loc.x, loc.y, floor, false, false, false)
+        SetEntityHeading(obj, loc.h)
+        FreezeEntityPosition(obj, true)
+        SetEntityInvincible(obj, true)
+        SetEntityLodDist(obj, 300)
+        SetModelAsNoLongerNeeded(shop)
+        objects[#objects + 1] = obj
     end
+
+    local counter, bench = floor + 0.95, floor + 0.90
+    World.tops = { build = counter, mash = bench, cut = bench, fryballs = floor + 0.86, frychips = floor + 0.86 }
+    place('prop_till_01', -2.6, 0.0, counter, 180.0)
+    place('prop_food_ketchup', 0.55, 0.1, counter, 0.0)
+    for n = 1, 3 do
+        local _, _, _, obj = place('prop_food_bs_chips', 0.15 + n * 0.1, -0.15, counter, 0.0)
+        chipProps[n] = obj
+    end
+    place('prop_food_bs_tray_01', 2.6, 0.0, counter, 0.0)
+    place('prop_food_napkin_01', 3.1, 0.0, counter, 0.0)
+    place('v_ret_fh_pot01', Points.mash.x - 0.45, 3.4, bench, 0.0)
+    place('prop_cs_bowl_01', Points.mash.x + 0.5, 3.4, bench, 0.0)
+    place('prop_knife', Points.cut.x + 0.3, 3.2, bench, 0.0)
+    place('prop_cs_bowl_01', Points.cut.x - 0.45, 3.4, bench, 0.0)
+
     for i, t in ipairs(Config.Tables) do
-        local z = ground.tables[i]
-        local _, hw, hd = place(M.table, t.x, t.y, z, 0.0)
-        place(M.parasol, t.x, t.y, z, 0.0)
+        local _, hw, hd = place(M.table, t.x, t.y, floor, 0.0)
         local r = math.max(hw, hd) + 0.25
         for s = 0, SeatsPerTable - 1 do
             local a = math.rad(45.0 + s * 360.0 / SeatsPerTable)
             local dx, dy = math.cos(a), math.sin(a)
             local face = math.deg(math.atan(dx, -dy)) -- heading that looks back at the table
             local x, y = t.x + dx * r, t.y + dy * r
-            place(M.chair, x, y, z, face + 180.0)
+            place(M.chair, x, y, floor, face + 180.0)
             local wx, wy = ToWorld(loc, x, y)
-            local ox, oy = ToWorld(loc, t.x + dx * (r + 0.8), t.y + dy * (r + 0.8))
-            World.seats[(i - 1) * SeatsPerTable + s + 1] = { pos = vector3(wx, wy, z), h = (loc.h + face) % 360.0, out = vector3(ox, oy, z) }
+            local ox, oy = ToWorld(loc, t.x + dx * (r + 0.3), t.y + dy * (r + 0.3))
+            World.seats[(i - 1) * SeatsPerTable + s + 1] = { pos = vector3(wx, wy, floor), h = (loc.h + face) % 360.0, out = vector3(ox, oy, floor) }
         end
     end
 
@@ -154,7 +131,7 @@ function World.sync(state)
             while not HasNamedPtfxAssetLoaded('core') do Wait(0) end
             UseParticleFxAsset('core')
             local x, y = ToWorld(World.loc, Points[id].x, 3.3)
-            fx[id] = StartParticleFxLoopedAtCoord('ent_anim_bbq', x, y, World.tops[id] or World.floor + 0.9, 0.0, 0.0, 0.0, 0.7, false, false, false, false)
+            fx[id] = StartParticleFxLoopedAtCoord('ent_anim_bbq', x, y, World.tops[id], 0.0, 0.0, 0.0, 0.7, false, false, false, false)
         elseif fx[id] and not state.busy[id] then
             StopParticleFxLooped(fx[id], false)
             fx[id] = nil
@@ -191,7 +168,7 @@ end
 local CELLS = { order = 0, pickup = 1, duty = 2, build = 3, mash = 4, fryballs = 5, cut = 6, frychips = 7 }
 local function label(id, right)
     local p, c = Points[id], CELLS[id]
-    local x, y = ToWorld(World.loc, p.x, p.work and (id == 'build' and 0.0 or 3.3) or p.y + 0.9)
+    local x, y = ToWorld(World.loc, p.x, p.work and (id == 'build' and 0.3 or 2.85) or p.y + 0.65)
     local u, v = (c % 4) * 0.25, 0.75 + (c // 4) * 0.125
     quad(vector3(x - right.x * 0.4, y - right.y * 0.4, 0.0), vector3(x + right.x * 0.4, y + right.y * 0.4, 0.0),
         World.floor + 1.75, World.floor + 2.15, u, v, u + 0.25, v + 0.125)
@@ -214,14 +191,19 @@ local function tray(cx, cy, z, count, color)
     end
 end
 
+-- x, y, height, strength: the hanging lamps, the kitchen and the sign
+local LAMPS = {
+    { -3.85, -9.0, 2.3, 1.2 }, { 3.85, -9.0, 2.3, 1.2 }, { -3.85, -5.0, 2.3, 1.2 }, { 3.85, -5.0, 2.3, 1.2 },
+    { -2.6, 1.65, 3.3, 1.5 }, { 2.6, 1.65, 3.3, 1.5 }, { 0.0, -12.6, 3.2, 1.0 },
+}
 local fryStart = nil
 function World.draw(state, duty)
     local loc, tops = World.loc, World.tops
-    flat(-4.0, 4.0, -0.2, 2.8, 4.8, 0.0, 0.25)
-    flat(-1.5, 1.5, 4.3, 1.75, 3.25, 0.25, 0.75)
-    for _, x in ipairs({ -4.1, 4.1 }) do
-        local px, py = ToWorld(loc, x, -0.2)
-        DrawBox(px - 0.05, py - 0.05, World.floor, px + 0.05, py + 0.05, World.floor + 4.8, 60, 38, 24, 255)
+    flat(-4.0, 4.0, -11.37, 2.8, 4.8, 0.0, 0.25)  -- sign above the entrance
+    flat(-1.15, 1.15, -0.13, 2.4, 3.55, 0.25, 0.75) -- order board above the counter
+    for _, l in ipairs(LAMPS) do
+        local x, y = ToWorld(loc, l[1], l[2])
+        DrawLightWithRange(x, y, World.floor + l[3], 255, 214, 150, 7.0, l[4])
     end
 
     local rot = math.rad(GetGameplayCamRot(2).z)
@@ -242,7 +224,7 @@ function World.draw(state, duty)
         local color = t < st.from and mix(RAW, GOLD, t / st.from) or t < st.to and GOLD or mix(GOLD, BURNT, (t - st.to) / (1.0 - st.to))
         for i = 0, 7 do
             local x, y = ToWorld(loc, Points.fryballs.x - 0.12 + (i % 4) * 0.08, 3.22 + (i // 4) * 0.08)
-            sphere(x, y, tops.fryballs + Config.OilHeight + math.sin(GetGameTimer() / 160.0 + i * 1.7) * 0.012, 0.034, color)
+            sphere(x, y, tops.fryballs + 0.02 + math.sin(GetGameTimer() / 160.0 + i * 1.7) * 0.012, 0.034, color)
         end
     else
         fryStart = nil

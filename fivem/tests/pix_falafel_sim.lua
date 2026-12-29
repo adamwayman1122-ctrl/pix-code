@@ -116,7 +116,7 @@ local function S() return bag.pix_falafel end
 local free = FW == 'standalone'
 
 eq(S().staff, 0, 'nobody on duty at start')
-eq(objects, 2 * (3 + 1 + 4 + 2 + 3 + 3 + 1 + 1 + 6 * 6), 'all props spawned for both clients')
+eq(objects, 2 * (1 + 7 + 4 + 8 * 5), 'all props spawned for both clients')
 
 at(a, 'order') press(a, 'E')
 eq(a.ui.order ~= nil, true, 'order menu opens')
@@ -186,6 +186,6 @@ eq(S().orders[1].status, 'ready', 'NPC cooks when nobody is on duty')
 send(1, 'pix_falafel:placed', { x = 5, y = 5, z = 5, h = 0 }) run(100)
 eq(bag.pix_falafel_loc.x, -1270.0, 'player cannot move the restaurant')
 commands.falafelplace(2) run(200) b.pos = vec(200, 200, 14.94) b.keys[38] = true run(1500)
-eq(math.floor(bag.pix_falafel_loc.y + 0.5), 212, 'admin moves the restaurant')
+eq(math.floor(bag.pix_falafel_loc.y + 0.5), 215, 'admin moves the restaurant')
 server.source = 1 server.handlers.playerDropped() run(100)
 print('ALL PASSED (' .. FW .. ')')

@@ -309,18 +309,19 @@ RegisterNetEvent('pix_falafel:place', function()
         Wait(0)
         local ped = PlayerPedId()
         local p, h = GetEntityCoords(ped), GetEntityHeading(ped)
-        -- the admin stands at the entrance, looking towards the kitchen
+        -- the admin stands outside, in front of the entrance, looking at it
         local here = { x = p.x, y = p.y, z = p.z - 1.0, h = h }
-        local ax, ay = ToWorld(here, 0.0, 11.5)
+        local ax, ay = ToWorld(here, 0.0, 15.0)
         local new = { x = ax, y = ay, z = p.z - 1.0, h = h }
         local function line(x0, y0, x1, y1, r, g, b)
             local wx0, wy0 = ToWorld(new, x0, y0)
             local wx1, wy1 = ToWorld(new, x1, y1)
-            for z = 0.1, 1.1, 0.5 do DrawLine(wx0, wy0, new.z + z, wx1, wy1, new.z + z, r, g, b, 255) end
+            for z = 0.1, 3.7, 0.9 do DrawLine(wx0, wy0, new.z + z, wx1, wy1, new.z + z, r, g, b, 255) end
         end
-        line(-6.8, -11.0, 6.8, -11.0, 240, 190, 60) line(6.8, -11.0, 6.8, 4.5, 240, 190, 60)
-        line(6.8, 4.5, -6.8, 4.5, 240, 190, 60) line(-6.8, 4.5, -6.8, -11.0, 240, 190, 60)
-        line(-3.6, 0.0, 3.6, 0.0, 90, 200, 90) line(-5.0, 3.3, 5.0, 3.3, 90, 200, 90)
+        -- building outline in yellow, entrance in green
+        line(-7.3, -11.3, -1.2, -11.3, 240, 190, 60) line(1.2, -11.3, 7.3, -11.3, 240, 190, 60)
+        line(7.3, -11.3, 7.3, 4.8, 240, 190, 60) line(7.3, 4.8, -7.3, 4.8, 240, 190, 60) line(-7.3, 4.8, -7.3, -11.3, 240, 190, 60)
+        line(-1.2, -11.3, -1.2, -13.8, 90, 220, 90) line(1.2, -11.3, 1.2, -13.8, 90, 220, 90)
         if IsControlJustPressed(0, E_KEY) then
             local ok, z = GetGroundZFor_3dCoord(ax, ay, p.z + 1.0, false)
             if ok and math.abs(z - new.z) < 1.5 then new.z = z end
@@ -363,8 +364,8 @@ CreateThread(function()
         end
         if loc then
             local dist = #(GetEntityCoords(PlayerPedId()) - vector3(loc.x, loc.y, loc.z))
-            if dist < 70.0 and not World.spawned then World.spawn(loc)
-            elseif dist > 90.0 and World.spawned then World.clear() end
+            if dist < 150.0 and not World.spawned then World.spawn(loc)
+            elseif dist > 180.0 and World.spawned then World.clear() end
             if World.spawned then
                 World.sync(state)
                 local board = json.encode(state.orders)
@@ -383,7 +384,7 @@ end)
 
 CreateThread(function()
     while true do
-        if loc and World.spawned and World.floor and #(GetEntityCoords(PlayerPedId()) - vector3(loc.x, loc.y, loc.z)) < 45.0 then
+        if loc and World.spawned and World.floor and #(GetEntityCoords(PlayerPedId()) - vector3(loc.x, loc.y, loc.z)) < 60.0 then
             World.draw(state, duty)
             interact()
             Wait(0)
