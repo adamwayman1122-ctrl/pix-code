@@ -76,8 +76,8 @@ const actions = {
   hint(data) {
     $('hint').hidden = !data;
     if (!data) return;
-    $('hint').querySelector('strong').textContent = data.ready ? `מזרק ${data.label} מוכן` : `מזרק ${data.label} ביד, גש לאדם שתרצה לחסן`;
-    $('hint').querySelector('.keys').replaceChildren(...keys(...(data.ready ? [['E', 'הזרק לזרוע']] : []), ['X', 'החזר לתיק']));
+    $('hint').querySelector('strong').textContent = data.text;
+    $('hint').querySelector('.keys').replaceChildren(...keys(...(data.keys || [])));
   },
   card(data) {
     hideWindows();
@@ -98,17 +98,20 @@ const actions = {
     run($('consent').querySelector('i'), data.seconds * 1000);
   },
   consentEnd() { $('consent').hidden = true; },
-  progress(data) {
+  treat(data) {
+    const medic = data.role === 'medic';
     $('hint').hidden = true;
-    $('progress').querySelector('span').textContent = data.role === 'medic' ? `ניגש לזרוע: ${data.label}` : `מקבל חיסון: ${data.label}. עמוד במקום`;
-    $('progress').hidden = false;
-    run($('progress').querySelector('i'), data.ms);
+    $('treat').hidden = false;
+    $('treat').querySelector('ol').replaceChildren(...data.steps.map((label, i) => {
+      const n = i + 1;
+      return el('li', n < data.current ? 'done' : n === data.current ? 'now' : '', label);
+    }));
+    $('treat').querySelector('.keys').replaceChildren(...keys(...(medic ? [['E', 'החזק לחוץ']] : []), ['X', 'הפסק']));
+    $('treat').querySelector('.bar').hidden = !medic;
+    actions.bar(0);
   },
-  plunger(data) {
-    $('progress').querySelector('span').replaceChildren(...keys(['E', 'החזק לחוץ עד שהמזרק מתרוקן']));
-    run($('progress').querySelector('i'), data.ms);
-  },
-  stop() { $('consent').hidden = $('progress').hidden = $('hint').hidden = true; },
+  bar(value) { $('treat').querySelector('.bar i').style.transform = `scaleX(${value})`; },
+  stop() { $('consent').hidden = $('treat').hidden = $('hint').hidden = true; },
   notify(data) {
     const toast = el('div', `toast ${data.kind}`, data.text);
     $('toasts').append(toast);

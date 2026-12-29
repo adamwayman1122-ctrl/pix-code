@@ -60,47 +60,50 @@ local function finish(s, kind, medicText, patientText)
             send('stop', id)
         end
     end
-    if medicText then notify(s.medic, kind, medicText) end
-    if patientText and s.patient ~= s.medic then notify(s.patient, kind, patientText) end
+    -- Once the dose is in, stopping early (no plaster) does not undo it.
+    if s.given then kind, medicText, patientText = 'success', 'החיסון ניתן: ' .. s.given, 'חוסנת: ' .. s.given end
+    notify(s.medic, kind, medicText)
+    notify(s.patient, kind, patientText)
 end
 
 -- Returns an error text when the dose may not be given right now.
-local function problem(s)
+local function problem(s, maxDistance)
     if not Bridge.isMedic(s.medic) then return 'אין לך הרשאה לחסן' end
     if Bridge.identifier(s.patient) ~= s.identifier then return 'המטופל לא זמין' end
-    if distance(s.medic, s.patient) > Config.Distance then return 'המטופל רחוק מדי' end
+    if distance(s.medic, s.patient) > maxDistance then return 'המטופל רחוק מדי' end
     if inVehicle(s.medic) or inVehicle(s.patient) then return 'אי אפשר לחסן בתוך רכב' end
     local state = Logic.status(s.vaccine, load(s.identifier)[s.vaccine.id], os.time())
     if state.status == 'full' then return 'המטופל כבר מחוסן במלואו' end
     if not state.canGive then return 'עוד לא עבר מספיק זמן מהמנה הקודמת' end
 end
 
-local function inject(s)
-    s.stage = 'inject'
-    send('inject', s.medic, 'medic', s.patient, s.vaccine.label, Config.InjectTime)
-    if s.patient ~= s.medic then
-        send('inject', s.patient, 'patient', s.medic, s.vaccine.label, Config.InjectTime)
+-- Charges and records the dose. Returns false when the session was ended instead.
+local function giveDose(s)
+    local err = problem(s, Config.TreatDistance)
+    if err then finish(s, 'error', err, 'החיסון בוטל') return false end
+    if not Bridge.charge(s.patient, s.vaccine.price) then
+        finish(s, 'error', 'למטופל אין מספיק כסף בבנק', 'אין לך מספיק כסף בבנק')
+        return false
     end
 
-    SetTimeout(Config.InjectTime, function()
-        if s.closed then return end
-        local err = problem(s)
-        if err then return finish(s, 'error', err, 'החיסון בוטל') end
-        if not Bridge.charge(s.patient, s.vaccine.price) then
-            return finish(s, 'error', 'למטופל אין מספיק כסף בבנק', 'אין לך מספיק כסף בבנק')
-        end
+    local records = load(s.identifier)
+    local history = records[s.vaccine.id] or {}
+    history[#history + 1] = { time = os.time(), medic = Bridge.name(s.medic) }
+    records[s.vaccine.id] = history
+    save(s.identifier, records)
 
-        local records = load(s.identifier)
-        local history = records[s.vaccine.id] or {}
-        history[#history + 1] = { time = os.time(), medic = Bridge.name(s.medic) }
-        records[s.vaccine.id] = history
-        save(s.identifier, records)
+    local state = Logic.status(s.vaccine, history, os.time())
+    s.given = ('%s, מנה %d מתוך %d'):format(s.vaccine.label, state.doses, state.required)
+    TriggerEvent(EV .. 'vaccinated', s.patient, s.vaccine.id, state.status, s.medic)
+    return true
+end
 
-        local state = Logic.status(s.vaccine, history, os.time())
-        local dose = ('%s, מנה %d מתוך %d'):format(s.vaccine.label, state.doses, state.required)
-        finish(s, 'success', 'החיסון ניתן: ' .. dose, 'חוסנת: ' .. dose)
-        TriggerEvent(EV .. 'vaccinated', s.patient, s.vaccine.id, state.status, s.medic)
-    end)
+local function nextStep(s)
+    s.step = s.step + 1
+    s.stepAt = GetGameTimer()
+    if s.step > #Config.Steps then return finish(s) end
+    send('step', s.medic, 'medic', s.patient, s.step)
+    send('step', s.patient, 'patient', s.medic, s.step)
 end
 
 -- Events --------------------------------------------------------------------
@@ -136,7 +139,7 @@ RegisterNetEvent(EV .. 'request', function(patient, vaccineId)
     if limited(src, 'request', 1000) then return end
     patient = tonumber(patient)
     local vaccine = Logic.find(vaccineId)
-    if not patient or not vaccine or (patient == src and not Config.AllowSelf) then return end
+    if not patient or not vaccine or patient == src then return end
     if not Bridge.isMedic(src) then return notify(src, 'error', 'אין לך הרשאה לחסן') end
     if sessions[src] or sessions[patient] then return notify(src, 'error', 'אחד מכם כבר באמצע חיסון') end
 
@@ -144,12 +147,10 @@ RegisterNetEvent(EV .. 'request', function(patient, vaccineId)
     if not identifier then return notify(src, 'error', 'המטופל לא זמין') end
 
     local s = { medic = src, patient = patient, vaccine = vaccine, identifier = identifier, stage = 'consent' }
-    local err = problem(s)
+    local err = problem(s, Config.Distance)
     if err then return notify(src, 'error', err) end
 
     sessions[src], sessions[patient] = s, s
-    if patient == src then return inject(s) end
-
     notify(src, 'info', 'ממתין לאישור של ' .. Bridge.name(patient))
     send('consent', patient, {
         medic = Bridge.name(src), vaccine = vaccine.label, seconds = Config.ConsentTime,
@@ -164,17 +165,45 @@ RegisterNetEvent(EV .. 'answer', function(accepted)
     local s = sessions[source]
     if not s or s.patient ~= source or s.stage ~= 'consent' then return end
     if accepted ~= true then return finish(s, 'error', 'המטופל סירב לחיסון', 'סירבת לחיסון') end
-    local err = problem(s)
+    local err = problem(s, Config.Distance)
     if err then return finish(s, 'error', err, 'החיסון בוטל') end
-    inject(s)
+    s.stage, s.step = 'lying', 0
+    send('prepare', s.medic)
+    send('lie', s.patient)
+    SetTimeout(Config.TreatTimeout * 1000, function() finish(s, 'error', 'הטיפול לקח יותר מדי זמן', 'הטיפול בוטל') end)
 end)
 
--- The medic let go of the syringe before the dose was in.
+-- The patient is on the bed: the medic walks up to the arm.
+RegisterNetEvent(EV .. 'lying', function()
+    local s = sessions[source]
+    if not s or s.patient ~= source or s.stage ~= 'lying' then return end
+    s.stage = 'approach'
+    send('approach', s.medic, s.patient)
+end)
+
+RegisterNetEvent(EV .. 'ready', function()
+    local s = sessions[source]
+    if not s or s.medic ~= source or s.stage ~= 'approach' then return end
+    s.stage = 'treat'
+    nextStep(s)
+end)
+
+RegisterNetEvent(EV .. 'stepDone', function(index)
+    local s = sessions[source]
+    if not s or s.medic ~= source or s.stage ~= 'treat' or index ~= s.step then return end
+    local step = Config.Steps[s.step]
+    if GetGameTimer() - s.stepAt < step.time * 0.9 then return end
+    if step.id == 'inject' and not giveDose(s) then return end
+    nextStep(s)
+end)
+
+-- Either side may stop the treatment.
 RegisterNetEvent(EV .. 'abort', function()
     local s = sessions[source]
-    if s and s.medic == source and s.stage == 'inject' then
-        finish(s, 'error', 'הוצאת את המחט מוקדם מדי, החיסון לא ניתן', 'ההזרקה הופסקה, לא חויבת')
-    end
+    if not s or s.stage == 'consent' then return end
+    local byMedic = s.medic == source
+    finish(s, 'error', byMedic and 'הפסקת את הטיפול' or 'המטופל הפסיק את הטיפול',
+        byMedic and 'החובש הפסיק את הטיפול, לא חויבת' or 'הפסקת את הטיפול, לא חויבת')
 end)
 
 AddEventHandler('playerDropped', function()

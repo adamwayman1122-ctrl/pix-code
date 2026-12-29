@@ -11,10 +11,32 @@ Config.AcePermission = 'mda.vaccines' -- עובד בכל framework, גם בלי 
 Config.PanelCommand = 'vaccine'      -- תיק החיסונים של צוות מד"א
 Config.CardCommand = 'vaccinecard'   -- פנקס חיסונים לכל שחקן
 
-Config.Distance = 2.0                -- מרחק מקסימלי מהמטופל (מטרים)
-Config.InjectTime = 6000             -- משך ההזרקה כולל ההתקרבות (מילישניות, לפחות 4000)
+Config.Distance = 2.0                -- מרחק מקסימלי מהמטופל כדי לבקש חיסון (מטרים)
+Config.TreatDistance = 4.0           -- מרחק מקסימלי בזמן הטיפול על המיטה
+Config.TreatTimeout = 120            -- אחרי כמה שניות טיפול שלא הסתיים מתבטל
+
+-- המיטה הפנויה הקרובה למטופל. אם אין, נפתחת מיטה ניידת ונעלמת בסוף
+Config.BedRadius = 6.0
+Config.PortableBed = 'v_med_bed1'
+-- heading = סיבוב השוכב ביחס למיטה (אם הראש בצד הלא נכון: 0.0 במקום 180.0)
+-- z = תיקון גובה (אם שוקע במיטה או מרחף)
+Config.Beds = {
+    { model = 'v_med_bed1',       heading = 180.0, z = 0.0 },
+    { model = 'v_med_bed2',       heading = 180.0, z = 0.0 },
+    { model = 'v_med_emptybed',   heading = 180.0, z = 0.0 },
+    { model = 'v_med_cor_emblmtable', heading = 180.0, z = 0.0 },
+}
+
+-- שלבי הטיפול לפי הסדר. time = כמה זמן מחזיקים E (מילישניות)
+-- אפשר לשנות שמות וזמנים. אל תשנה id או סדר
+Config.Steps = {
+    { id = 'clean',   label = 'חיטוי הזרוע',  time = 3000 },
+    { id = 'insert',  label = 'הכנסת המחט',   time = 1500 },
+    { id = 'inject',  label = 'הזרקת החיסון', time = 3500 },
+    { id = 'plaster', label = 'הדבקת פלסטר',  time = 2000 },
+}
+
 Config.ConsentTime = 20              -- כמה שניות יש למטופל לאשר
-Config.AllowSelf = false             -- true = אפשר לחסן את עצמך (נוח לבדיקות)
 Config.ChargePatient = true          -- חיוב המטופל מהבנק לפי המחיר
 
 -- doses           = כמה מנות עד חיסון מלא
