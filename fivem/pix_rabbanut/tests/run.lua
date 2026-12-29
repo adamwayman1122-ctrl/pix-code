@@ -1,7 +1,7 @@
 -- בדיקות לצד השרת מול חיקוי של FiveM ו-QBCore.  הרצה:  lua5.4 tests/run.lua
 local clock, net, sent, timers, kvp = 1767000000, {}, {}, {}, {} -- 29.12.2025, יום שני
 os.time = function() return clock end
-local players = {}
+local players, ents = {}, {}
 local function noop() end
 
 local function encode(v) -- העתקה עמוקה במקום JSON, כדי שהטעינה מחדש תהיה אמיתית
@@ -16,11 +16,17 @@ GetResourceState = function(n) return n == 'qb-core' and 'started' or 'missing' 
 GetResourceKvpString = function(k) return kvp[k] end
 SetResourceKvp = function(k, v) kvp[k] = v end
 GetPlayerPed = function(s) return players[s] and s or 0 end
-GetEntityCoords = function(s) return players[s].pos end
+GetEntityCoords = function(s) if s > 1000 then return ents[s - 1000] end return players[s].pos end
 GetEntityModel = function(s) return players[s].model end
 GetHashKey = function(s) return s end
 GetEntityHeading = function() return 0 end
 PerformHttpRequest = function(url, cb, _, body) sent.http = body; cb(204) end
+CreateVehicleServerSetter = function(_, _, x, y, z) ents[#ents + 1] = { x = x, y = y, z = z } return 1000 + #ents end
+DoesEntityExist = function(e) return ents[e - 1000] ~= nil end
+DeleteEntity = function(e) ents[e - 1000] = nil end
+GetVehiclePedIsIn = function(s) return players[s].veh or 0 end
+NetworkGetNetworkIdFromEntity = function(e) return e end
+SetVehicleNumberPlateText = noop
 GetPlayerName = function(s) return 'p' .. s end
 GetPlayers = function() local o = {} for s in pairs(players) do o[#o + 1] = tostring(s) end return o end
 GetGameTimer = function() return clock * 1000 end
@@ -53,7 +59,7 @@ local function boot()
     net, timers = {}, {}
     math.randomseed(1)
     for _, f in ipairs({ 'config.lua', 'server/bridge.lua', 'server/store.lua', 'server/places.lua', 'server/calendar.lua', 'server/main.lua',
-        'server/food.lua', 'server/holidays.lua', 'server/community.lua', 'server/court.lua', 'server/admin.lua', 'server/discord.lua' }) do dofile(f) end
+        'server/food.lua', 'server/holidays.lua', 'server/community.lua', 'server/court.lua', 'server/breslov.lua', 'server/admin.lua', 'server/discord.lua' }) do dofile(f) end
 end
 local function call(s, name, data)
     clock = clock + 4 -- מעבר לחלון הגבלת הקצב
@@ -299,6 +305,30 @@ assert(exported.IsKosher(RestaurantList[4].id) == false)
 -- דיסקורד
 webhook = 'https://example.invalid/hook'; ok(call(3, 'duty')); ok(call(3, 'withdraw', { amount = 1 }))
 assert(sent.http and sent.http:find('"parse":%[%]'), 'webhook body')
+
+-- ברסלב
+clock = 1768200000 -- 12.1.2026, יום שני
+boot(); sent = {}
+join(6, 'unemployed'); join(7, 'unemployed'); join(8, 'unemployed')
+at(6, Config.Breslov.coords); no(call(6, 'van', { model = 1 }), 'van needs kippah')
+for _, s in ipairs({ 6, 7, 8 }) do at(s, Config.Synagogue.coords); ok(call(s, 'kippah', { id = 'breslov' })) end
+no(call(6, 'van', { model = 1 }), 'not at center'); at(6, Config.Breslov.coords); at(7, Config.Breslov.coords); at(8, vector3(5000, 0, 0))
+no(call(6, 'van', { model = 9 }), 'no such van'); no(call(6, 'music', { on = 'van', song = 1 }), 'no van yet')
+timers = {}; ok(call(6, 'van', { model = 1 })); runTimers(); assert(#GlobalState.pixVans == 1 and GlobalState.pixVans[1].net)
+no(call(6, 'dance'), 'no music'); no(call(6, 'music', { on = 'van', song = 99 }), 'no such song'); no(call(7, 'music', { on = 'van', song = 1 }), 'not his van')
+ok(call(6, 'music', { on = 'van', song = 2 })); assert(GlobalState.pixVans[1].song == 2)
+players[7].veh = GlobalState.pixVans[1].net; ok(call(7, 'music', { on = 'van', song = 1 }), 'passenger picks'); no(call(7, 'dance'), 'inside van'); players[7].veh = nil
+timers = {}; ok(call(6, 'dance')); ok(call(7, 'dance', { roof = true })); no(call(8, 'dance'), 'far from music'); sent = {}; runTimers()
+assert(sent[1][1] == 'pix_rabbanut:heal' and sent[1][3] == 20, 'dancing with a friend heals more')
+timers = {}; ok(call(6, 'dance')); ok(call(6, 'danceStop')); sent = {}; runTimers(); assert(#sent == 0, 'stopped early')
+ok(call(8, 'speaker')); ok(call(8, 'music', { on = 'speaker', song = 3 })); assert(GlobalState.pixSpeakers[1].song == 3)
+no(call(6, 'silence'), 'civilian silence')
+ok(call(6, 'book', { target = 7 })); no(call(6, 'book', { target = 7 }), 'one book a day'); no(call(6, 'book', { target = 8 }), 'far target'); no(call(6, 'book', { target = 6 }), 'self')
+no(call(6, 'alone'), 'someone is near'); ok(call(8, 'alone')); no(call(8, 'alone'), 'alone cooldown')
+ok(call(3, 'duty')); ok(call(3, 'shabbat', { mode = 'on' })); Rab.breslovTick()
+assert(#GlobalState.pixSpeakers == 0 and not GlobalState.pixVans[1].song, 'music stops for shabbat'); no(call(6, 'music', { on = 'van', song = 1 }), 'shabbat music')
+ok(call(3, 'shabbat', { mode = 'auto' })); at(6, vector3(0, 0, 0)); no(call(6, 'van'), 'return only at center'); at(6, Config.Breslov.coords); ok(call(6, 'van')); assert(#GlobalState.pixVans == 0)
+ok(call(6, 'van', { model = 2 })); source = 6; net['playerDropped'](); assert(#GlobalState.pixVans == 0, 'van removed with player')
 
 -- יום טוב: ראש השנה תשפ"ז, 12-13.9.2026
 local function restAt(t) clock = t; boot(); return select(2, Rab.rest()) end

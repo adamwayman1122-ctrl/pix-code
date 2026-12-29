@@ -54,7 +54,7 @@ local function open(view, id)
         ui({
             type = 'open', view = view, id = id, state = state,
             config = {
-                levels = Config.Levels, checklist = Config.Checklist, kippot = Config.Kippot,
+                songs = Config.Breslov.songs, vans = Config.Breslov.vans, levels = Config.Levels, checklist = Config.Checklist, kippot = Config.Kippot,
                 weddingFee = Config.WeddingFee, divorceFee = Config.DivorceFee, caseFee = Config.CaseFee, chametz = Config.ChametzPieces,
                 meatPrice = Config.Meat.price, meatWait = Config.MeatWaitMinutes, warnings = Config.ShabbatWarnings,
             },
@@ -144,7 +144,7 @@ RegisterNetEvent('pix_rabbanut:scene', function(kind, seconds)
     busy = true
     local ped = PlayerPedId()
     local titles = { pray = 'תפילת ' .. prayerTitle(), tefillin = 'הנחת תפילין', mikveh = 'טבילה במקווה',
-        slaughter = 'שחיטה', stamp = 'בדיקה והחתמה', kaddish = 'אמירת קדיש' }
+        slaughter = 'שחיטה', stamp = 'בדיקה והחתמה', kaddish = 'אמירת קדיש', alone = 'התבודדות' }
     ui({ type = 'progress', title = titles[kind], seconds = seconds })
     if kind == 'mikveh' then
         DoScreenFadeOut(800)
@@ -169,6 +169,7 @@ local placeInfo = {
     synagogue = { conf = Config.Synagogue, text = 'בית הכנסת',   use = function() open('synagogue') end },
     mikveh    = { conf = Config.Mikveh,    text = ('טבילה במקווה ($%d)'):format(Config.MikvehFee), use = function() request('mikveh') end },
     slaughter = { conf = Config.Slaughter, text = 'בית המטבחיים', use = function() open('slaughter') end },
+    breslov   = { conf = Config.Breslov,   text = 'מרכז ברסלב',   use = function() open('nanach') end },
     cemetery  = { conf = Config.Cemetery,  text = 'בית העלמין',   use = function() open('cemetery') end },
 }
 

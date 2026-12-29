@@ -23,12 +23,15 @@ const state = { ok: true, staff: true, chief: true, duty: true, shabbat: false, 
   myQuestions: [{ id: 1, text: 'מותר לאכול במבה בפסח?', answer: 'לאוכלי קטניות מותר', rabbi: 'הרב דוד לוי' }],
   reports: [{ id: 2, label: 'בין משין קפה', text: 'ראיתי שהגישו קפה עם חלב ליד המבורגר', at: now }],
   questions: [{ id: 3, name: 'דנה פרץ', text: 'כמה זמן מחכים בין בשר לחלב?' }], log: [{ at: now, text: 'משה כהן אישר/ה את בורגר שוט' }] }
+state.breslov = { atCenter: true, hasVan: true, van: { song: 1 }, music: true }
 const c = (id, label, critical) => ({ id, label, critical })
-const config = { levels: { kosher: { label: 'כשר', fee: 2500 }, mehadrin: { label: 'כשר למהדרין', fee: 6000 } }, caseFee: 500, chametz: 10, meatPrice: 120, meatWait: 30, warnings: 1, weddingFee: 5000, divorceFee: 8000,
+const config = { songs: [{ label: 'ניגון שמחה', tune: 'simcha' }, { label: 'ניגון ריקוד', tune: 'rikud' }, { label: 'ניגון דבקות', tune: 'dvekut' }], vans: [{ label: 'טנדר נ נח' }, { label: 'ואן נ נח ישן' }], levels: { kosher: { label: 'כשר', fee: 2500 }, mehadrin: { label: 'כשר למהדרין', fee: 6000 } }, caseFee: 500, chametz: 10, meatPrice: 120, meatWait: 30, warnings: 1, weddingFee: 5000, divorceFee: 8000,
   checklist: [c('separation', 'הפרדה בין בשר לחלב', true), c('meat', 'לבשר יש חותמת שחיטה כשרה', true), c('forbidden', 'אין חזיר, שרימפס או מאכל אסור', true), c('shabbat', 'המקום סגור בשבת ובחג', true), c('insects', 'ירקות עלים נבדקו מחרקים'), c('utensils', 'כלים מסומנים וכיורים נפרדים'), c('fire', 'המשגיח מדליק את האש (בישול ישראל)'), c('tithes', 'הופרשו תרומות ומעשרות וחלה')],
   kippot: [{ id: 'black', label: 'קטיפה שחורה', color: '#1b1b22' }, { id: 'white', label: 'לבנה', color: '#f1efe6' }, { id: 'knitted', label: 'סרוגה כחולה', color: '#2f62a8' }, { id: 'breslov', label: 'נ נח נחמ', color: '#e9e4d4' }] }
 window.demoPost = async (event, d) => {
   if (event === 'close') return {}
+  if (event === 'mute') return { ok: true, msg: 'השתקת את השירים אצלך' }
+  if (d.name === 'music') { state.breslov.van.song = d.data.song; const s = config.songs[d.data.song - 1]; postMessage(s ? { type: 'music', key: String(d.data.song), tune: s.tune, elapsed: 0, volume: .5 } : { type: 'music' }) }
   if (d.name === 'state') return structuredClone(state)
   if (d.name === 'duty') state.duty = !state.duty
   if (d.name === 'kippah') state.kippah = d.data.id
@@ -40,7 +43,7 @@ window.demoPost = async (event, d) => {
 <script src="../html/app.js"></script>
 <script>
 const show = (view, id) => postMessage({ type: 'open', view, id, state: structuredClone(state), config })
-const demos = { 'משרד': () => show('office'), 'צוות': () => show('staff'), 'בית כנסת': () => show('synagogue'), 'תעודה': () => show('certificate', 'burgershot'), 'בדיקה': () => show('certificate', 'pizzathis'),
+const demos = { 'נ נח': () => show('nanach'), 'משרד': () => show('office'), 'צוות': () => show('staff'), 'בית כנסת': () => show('synagogue'), 'תעודה': () => show('certificate', 'burgershot'), 'בדיקה': () => show('certificate', 'pizzathis'),
   'שוחט': () => show('slaughter'), 'מצבה': () => show('grave', 6),
   'שופר': () => postMessage({ type: 'sound', name: 'shofar' }), 'חתונה': () => postMessage({ type: 'consent', consent: { id: 9, kind: 'wedding', partner: 'נועה לוי', rabbi: 'דוד לוי', fee: 5000 } }), 'שבת': () => postMessage({ type: 'banner', title: 'שבת שלום', text: 'השבת נכנסה. משרד הרבנות סגור' }) }
 for (const [t, f] of Object.entries(demos)) document.getElementById('demo').append(btn(t, f))

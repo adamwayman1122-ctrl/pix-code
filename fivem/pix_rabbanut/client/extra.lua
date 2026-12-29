@@ -2,6 +2,7 @@
 local graves, stands, hunt = {}, {}, {}
 local spawned = {}  -- [key] = entity. עצמים מקומיים בלבד, כל לקוח יוצר לעצמו
 local chuppah = false
+local more = {} -- נקודות מ-client/breslov.lua
 
 local function vec(c) return vector3(c.x + 0.0, c.y + 0.0, c.z + 0.0) end
 
@@ -28,8 +29,11 @@ local function refreshPoints()
             end)
         end }
     end
+    for _, p in ipairs(more) do out[#out + 1] = p end
     Extra.points = out
 end
+
+function Extra.setMore(list) more = list; refreshPoints() end
 
 local function watch(key, set)
     AddStateBagChangeHandler(key, 'global', function(_, _, value) set(value or {}); refreshPoints() end)
@@ -64,6 +68,8 @@ local function spawn(model, c, heading)
     SetModelAsNoLongerNeeded(hash)
     return obj
 end
+
+Extra.spawn = spawn
 
 local function remove(key)
     if spawned[key] and DoesEntityExist(spawned[key]) then DeleteEntity(spawned[key]) end

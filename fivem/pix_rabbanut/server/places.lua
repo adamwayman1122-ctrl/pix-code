@@ -2,7 +2,7 @@
 Places, Restaurants, RestaurantList = {}, {}, {}
 PlaceConfig = {
     office = Config.Office, synagogue = Config.Synagogue, mikveh = Config.Mikveh,
-    slaughter = Config.Slaughter, cemetery = Config.Cemetery,
+    slaughter = Config.Slaughter, cemetery = Config.Cemetery, breslov = Config.Breslov,
 }
 
 local saved = Store.db.places

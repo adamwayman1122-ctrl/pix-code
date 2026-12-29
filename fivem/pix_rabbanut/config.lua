@@ -130,3 +130,31 @@ Config.GraveProp = 'prop_gravestones_01a'
 -- ===== חתונה =====
 Config.ChuppahProp = 'prop_gazebo_02'
 Config.RingItem = nil            -- שם פריט טבעת שקיים בשרת, או nil
+
+-- ===== ברסלב: רכב נ נח, רמקול, שירים וריקודים =====
+Config.Breslov = {
+    coords = vector3(185.0, -945.0, 30.1),
+    blip = { sprite = 136, color = 5, name = 'Breslov' },
+    command = 'nanach', key = 'F7',      -- פותח שלט שירים וריקודים
+    danceCommand = 'rikud',
+    vans = {
+        { model = 'speedo', label = 'טנדר נ נח' },
+        { model = 'youga',  label = 'ואן נ נח ישן' },
+    },
+    maxVans = 6,
+    range = 45.0,                        -- מרחק שמיעה
+    volume = 0.6,
+    -- שלושת הניגונים הראשונים מקוריים ומנוגנים בקוד. שירים אמיתיים: לשים קובץ ב-html/songs ולהוסיף שורה
+    songs = {
+        { label = 'ניגון שמחה',   tune = 'simcha' },
+        { label = 'ניגון ריקוד',  tune = 'rikud' },
+        { label = 'ניגון דבקות',  tune = 'dvekut' },
+        -- { label = 'שם השיר', file = 'song1.mp3' },
+    },
+    speakerProp = 'prop_speaker_06',
+    -- מיקום העיצוב על הרכב, במטרים מעבר לדופן. אם המדבקה שוקעת או מרחפת, משנים כאן
+    design = { side = 0.0, back = 0.02, sideLength = 2.6, sideHeight = 1.1, sideCenter = -0.6 },
+    danceSeconds = 30, danceCooldown = 600,
+    danceHeal = 15, danceHealPerFriend = 5,  -- כמה שיותר רוקדים יחד, יותר חיים
+    aloneSeconds = 20, aloneDistance = 30.0, -- התבודדות: בלי אף שחקן קרוב
+}

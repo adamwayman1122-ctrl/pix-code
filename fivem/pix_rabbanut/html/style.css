@@ -58,6 +58,9 @@ label { display: grid; gap: 4px; }
 .check input { width: 20px; height: 20px; flex: none; accent-color: var(--green); }
 .check em { font-style: normal; font-size: 13px; color: var(--red); margin-inline-start: auto; }
 
+.songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.songs button[aria-pressed=true] { background: var(--blue); color: #fff; }
+.board { width: 100%; display: block; }
 .kippot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .kippot button { display: grid; justify-items: center; gap: 8px; padding: 14px 6px; font-size: 14px; }
 .kippot button[aria-pressed=true] { border: 2px solid var(--blue); padding: 13px 5px; }

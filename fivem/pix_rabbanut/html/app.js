@@ -259,10 +259,29 @@ const graveView = () => {
 }
 const cemeteryView = () => [h('h2', {}, 'הטמונים כאן'), list(S.graves).length ? h('div', {}, S.graves.map(g => row(g.name, [g.text, date(g.at)]))) : empty('אין עדיין מצבות. את הלוויה מקיים רב במשמרת, מהטאבלט.')]
 
-const PLACES = { office: 'משרד הרבנות', synagogue: 'בית הכנסת', mikveh: 'מקווה', slaughter: 'בית המטבחיים', cemetery: 'בית העלמין' }
+const BOARD = new URL('img/board.png', document.currentScript?.src || location.href).href
+function nanachView() {
+  const b = S.breslov, songs = list(C.songs)
+  const player = (on, title) => b[on] && [h('h2', {}, title), h('div', { class: 'songs' }, songs.map((s, i) => btn(s.label, () => act('music', { on, song: i + 1 }), '', { 'aria-pressed': b[on].song === i + 1 }))),
+    b[on].song && actions(btn('עצור מוזיקה', () => act('music', { on }), 'bad'))]
+  const target = num('מספר השחקן שעומד לידך')
+  return [
+    h('img', { src: BOARD, alt: 'נ נח נחמ נחמן מאומן', class: 'board' }),
+    b.atCenter && h('h2', {}, 'רכב נ נח'), b.atCenter && actions(b.hasVan ? btn('החזר את הרכב', () => act('van')) : list(C.vans).map((v, i) => btn(`קח ${v.label}`, () => act('van', { model: i + 1 }), 'main'))),
+    player('van', 'שירים ברכב'), player('speaker', 'שירים ברמקול'),
+    actions(btn(b.speaker ? 'אסוף את הרמקול' : 'שים רמקול כאן', () => act('speaker'), b.speaker || b.van ? '' : 'main'), btn('השתק או החזר שירים אצלי', async () => toast((await post('mute')).msg)),
+      S.duty && b.music && btn('כבה מוזיקה שמפריעה כאן', () => act('silence'), 'bad')),
+    h('h2', {}, 'ריקודים'), empty(b.music ? 'ככל שיותר רוקדים יחד, מקבלים יותר חיים.' : 'צריך מוזיקה פועלת בקרבת מקום.'),
+    actions(btn('לרקוד', () => act('dance'), 'main', { disabled: !b.music }), btn('לרקוד על גג הרכב', () => act('dance', { roof: true }), '', { disabled: !b.music })),
+    h('h2', {}, 'הפצה והתבודדות'), h('div', { class: 'row', style: 'padding:0' }, h('div', { class: 'grow' }, target), btn('תן ספר', () => act('book', { target: Number(target.value) }))),
+    actions(btn('התבודדות', () => act('alone')))
+  ]
+}
+
+const PLACES = { breslov: 'מרכז ברסלב', office: 'משרד הרבנות', synagogue: 'בית הכנסת', mikveh: 'מקווה', slaughter: 'בית המטבחיים', cemetery: 'בית העלמין' }
 const HOLIDAYS = { auto: 'אוטומטי לפי הלוח העברי', none: 'בלי חגים', rosh: 'ראש השנה', kippur: 'יום כיפור', sukkot: 'סוכות', simchat: 'שמחת תורה', hanukkah: 'חנוכה', purim: 'פורים', chametz: 'ערב פסח', pesach: 'פסח', shavuot: 'שבועות' }
-const VIEWS = { synagogue: () => synagogueView(), certificate: () => certificateView(), slaughter: slaughterView, grave: graveView, cemetery: cemeteryView }
-const TITLES = { slaughter: 'בית המטבחיים', grave: 'מצבה', cemetery: 'בית העלמין', office: 'משרד הרבנות', staff: 'טאבלט רבנות', synagogue: 'בית הכנסת', certificate: 'תעודת כשרות' }
+const VIEWS = { nanach: nanachView, synagogue: () => synagogueView(), certificate: () => certificateView(), slaughter: slaughterView, grave: graveView, cemetery: cemeteryView }
+const TITLES = { nanach: 'נ נח נחמ נחמן מאומן', slaughter: 'בית המטבחיים', grave: 'מצבה', cemetery: 'בית העלמין', office: 'משרד הרבנות', staff: 'טאבלט רבנות', synagogue: 'בית הכנסת', certificate: 'תעודת כשרות' }
 
 function render() {
   const tabs = view === 'office' ? officeTabs : view === 'staff' && S.duty ? staffTabs : null
@@ -314,8 +333,59 @@ const SOUNDS = {
   }
 }
 
+// ===== מוזיקת ברסלב =====
+// ניגונים מקוריים. כל מספר הוא חצי טון מעל רה, null = שקט
+const TUNES = {
+  simcha: { step: .17, notes: [0, 0, 7, 7, 8, 7, 5, 4, 5, 5, 4, 5, 7, null, 7, null, 12, 12, 10, 8, 7, 8, 7, 5, 4, 5, 4, 1, 0, null, 0, null] },
+  rikud: { step: .15, notes: [7, 7, 7, 10, 8, 7, 5, 3, 5, 5, 5, 8, 7, 5, 3, 2, 3, 5, 7, 8, 10, 12, 10, 8, 7, 5, 3, 2, 0, null, 0, null] },
+  dvekut: { step: .42, notes: [0, 3, 5, 7, null, 7, 8, 7, 5, 3, 5, null, 3, 2, 3, null, 7, 10, 12, 10, 8, 7, null, 5, 7, 5, 3, 2, 0, null, null, null] }
+}
+let music = null
+function stopMusic() {
+  if (!music) return
+  clearInterval(music.timer); music.el?.pause(); music.gain?.disconnect(); music = null
+}
+function playMusic(m) {
+  if (!m.key || !(m.volume > 0)) return stopMusic()
+  if (music?.key !== m.key) {
+    stopMusic()
+    music = { key: m.key }
+    if (m.file) {
+      const el = music.el = new Audio(/^https:/.test(m.file) ? m.file : `songs/${m.file}`), born = performance.now()
+      el.loop = true
+      el.onloadedmetadata = () => { if (isFinite(el.duration)) el.currentTime = (m.elapsed + (performance.now() - born) / 1000) % el.duration }
+      el.onerror = () => console.log(`[pix_rabbanut] song failed to load: ${m.file}`)
+      el.play().catch(() => {})
+    } else if (TUNES[m.tune]) startTune(TUNES[m.tune], m.elapsed)
+  }
+  if (music.el) music.el.volume = Math.min(1, m.volume)
+  if (music.gain) music.gain.gain.setTargetAtTime(m.volume, audio.currentTime, .1)
+}
+function startTune({ step, notes }, elapsed) {
+  audio ||= new AudioContext(); audio.resume()
+  const out = music.gain = audio.createGain(), zero = audio.currentTime - elapsed
+  out.gain.value = 0; out.connect(audio.destination)
+  const beep = (freq, t, len, type, vol) => {
+    const o = audio.createOscillator(), g = audio.createGain()
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len)
+    o.connect(g).connect(out); o.start(t); o.stop(t + len)
+  }
+  let i = Math.ceil(elapsed / step)
+  const fill = () => { // מתזמנים קצת קדימה כדי שהקצב יהיה יציב
+    if (zero + i * step < audio.currentTime - 1) i = Math.ceil((audio.currentTime - zero) / step)
+    for (; zero + i * step < audio.currentTime + .6; i++) {
+      const t = Math.max(audio.currentTime, zero + i * step), n = notes[i % notes.length]
+      if (n != null) { const f = 293.66 * 2 ** (n / 12); beep(f, t, step * 1.6, 'sawtooth', .16); beep(f * 2, t, step, 'square', .04) }
+      if (i % 4 === 0) beep(i % 8 ? 110 : 73.4, t, .22, 'triangle', .5)
+      if (i % 4 === 2) beep(1800, t, .04, 'square', .05)
+    }
+  }
+  fill(); music.timer = setInterval(fill, 200)
+}
+
 let bannerTimer, progressTimer
 const handlers = {
+  music: playMusic,
   sound(m) { audio ||= new AudioContext(); audio.resume(); SOUNDS[m.name]?.() },
   open(m) { S = m.state; C = m.config; C.checklist = list(C.checklist); view = m.view; id = m.id; tab = null; render() },
   close() { $('panel').hidden = true },
