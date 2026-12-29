@@ -1,0 +1,85 @@
+Config = {}
+
+-- 'auto' מזהה לבד. אפשר לקבע: 'esx' | 'qb' | 'qbox' | 'standalone'
+Config.Framework = 'auto'
+
+-- העבודה של הרבנות בפריימוורק. ב-standalone משתמשים בהרשאות ACE (ראו README).
+Config.Job = 'rabbanut'
+Config.ChiefGrade = 3            -- מהדרגה הזאת ומעלה: רב ראשי (קופה, ביטול תעודות, מצב שבת)
+Config.StaffCommand = 'rabbanut' -- פותח את הטאבלט לעובדי הרבנות מכל מקום
+Config.PosCommand = 'rabbapos'   -- מדפיס את המיקום שלך, כדי למלא את הקואורדינטות כאן
+
+Config.Account = 'bank'          -- מאיפה יורד הכסף
+Config.InteractDistance = 2.0
+
+-- ===== מקומות =====
+-- אלה מיקומי ברירת מחדל בלבד. עמדו במקום הרצוי, הריצו /rabbapos והדביקו.
+-- blip.name באנגלית בכוונה: הפונט של GTA לא מציג עברית.
+Config.Office    = { coords = vector3(-544.9, -204.5, 38.2), blip = { sprite = 419, color = 3, name = 'Rabbanut' } }
+Config.Synagogue = { coords = vector3(195.2, -933.8, 30.7), radius = 15.0, blip = { sprite = 305, color = 3, name = 'Beit Knesset' } }
+Config.Mikveh    = { coords = vector3(215.8, -920.0, 30.7), blip = { sprite = 389, color = 3, name = 'Mikveh' } }
+
+-- job = העבודה שרשאית לבקש תעודה למסעדה. בלי job: כל אחד יכול.
+Config.Restaurants = {
+    { id = 'burgershot',  label = 'בורגר שוט',     coords = vector3(-1193.5, -892.4, 14.0), job = 'burgershot' },
+    { id = 'pizzathis',   label = 'פיצה דיס',      coords = vector3(794.2, -758.0, 26.8),   job = 'pizzathis' },
+    { id = 'beanmachine', label = 'בין משין קפה',  coords = vector3(-628.9, 239.2, 81.9),   job = 'beanmachine' },
+    { id = 'upnatom',     label = "אפ-אן-אטום",    coords = vector3(88.9, 285.6, 110.2),    job = nil },
+}
+
+-- ===== כשרות =====
+Config.CertificateDays = 14      -- ימים אמיתיים עד שהתעודה פגה
+Config.InspectionPay = 750       -- תשלום למשגיח על בדיקה, מתוך קופת הרבנות
+Config.Levels = {
+    kosher   = { label = 'כשר',         fee = 2500 },
+    mehadrin = { label = 'כשר למהדרין', fee = 6000 }, -- דורש שכל הסעיפים יעברו
+}
+-- critical = בלי הסעיף הזה אי אפשר לתת תעודה בכלל
+Config.Checklist = {
+    { id = 'separation', label = 'הפרדה בין בשר לחלב',               critical = true },
+    { id = 'meat',       label = 'לבשר יש חותמת שחיטה כשרה',         critical = true },
+    { id = 'forbidden',  label = 'אין חזיר, שרימפס או מאכל אסור',     critical = true },
+    { id = 'shabbat',    label = 'המקום סגור בשבת ובחג',             critical = true },
+    { id = 'insects',    label = 'ירקות עלים נבדקו מחרקים',          critical = false },
+    { id = 'utensils',   label = 'כלים מסומנים וכיורים נפרדים',      critical = false },
+    { id = 'fire',       label = 'המשגיח מדליק את האש (בישול ישראל)', critical = false },
+    { id = 'tithes',     label = 'הופרשו תרומות ומעשרות וחלה',       critical = false },
+}
+
+-- ===== בית כנסת =====
+-- ב-GTA אין כיפה מובנית. drawable/texture הם מספרי הכובע (prop 0) בחבילת הבגדים של השרת.
+Config.Kippot = {
+    { id = 'black',   label = 'קטיפה שחורה', color = '#1b1b22', male = { 2, 0 }, female = { 5, 0 } },
+    { id = 'white',   label = 'לבנה',        color = '#f1efe6', male = { 2, 1 }, female = { 5, 1 } },
+    { id = 'knitted', label = 'סרוגה כחולה', color = '#2f62a8', male = { 2, 2 }, female = { 5, 2 } },
+    { id = 'breslov', label = 'נ נח נחמ',    color = '#e9e4d4', male = { 2, 3 }, female = { 5, 3 } },
+}
+Config.RequireKippah = true      -- דמות גבר צריכה כיפה לתפילה ולתפילין
+Config.MinyanSize = 10           -- בשרת קטן כדאי להוריד
+Config.PrayerSeconds = 30
+Config.PrayerCooldown = 600
+Config.PrayerHeal = 10           -- חיים שמקבלים בסוף תפילה
+Config.MinyanHeal = 40           -- ובמניין
+Config.PrayerScenario = 'WORLD_HUMAN_STAND_IMPATIENT'
+Config.TefillinSeconds = 12
+Config.MaxDonation = 100000
+
+-- ===== מקווה =====
+Config.MikvehFee = 150
+Config.MikvehSeconds = 8
+Config.MikvehCooldown = 900
+
+-- ===== חתונות =====
+Config.WeddingFee = 5000         -- יורד מהראשון מבני הזוג
+Config.DivorceFee = 8000
+Config.ConsentSeconds = 60
+
+-- ===== שבת =====
+-- לפי שעון אמיתי. wday: 1 = ראשון ... 6 = שישי, 7 = שבת
+Config.Shabbat = {
+    auto = true,
+    utcOffset = 2,               -- ישראל: 2 בחורף, 3 בקיץ
+    startDay = 6, startHour = 17,
+    endDay = 7,   endHour = 18,
+    blocksMoney = true,          -- בשבת אין תשלומים, תפילין, בדיקות וחתונות
+}

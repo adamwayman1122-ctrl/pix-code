@@ -96,3 +96,6 @@ First launch (or after signing out) shows the sign-in screen: Continue with Goog
 - **More image models** – Gemini and Stability AI besides OpenAI (choose in Settings or PIX Design).
 
 Untested against the real services in development: Netlify, Gemini/Stability image APIs, real MCP servers and the installer auto-update (all verified only against local mock servers).
+
+## Bundled FiveM resource: Rabbanut
+`fivem/pix_rabbanut` is a ready-to-use Hebrew rabbinate roleplay system (kashrut certificates, kippah and prayer at the synagogue, weddings, mikveh, Shabbat) for ESX, QBCore, Qbox and standalone. See its README for installation.
