@@ -49,6 +49,40 @@ function Fx.confetti(position: Vector3, c1: Color3, c2: Color3, amount: number)
 	Debris:AddItem(p, 7)
 end
 
+-- מכה קומית: כוכב וכיתוב שקופצים וקופאים לרגע, בלי דם
+local HITS = { "בום!", "פאף!", "טראח!", "באם!" }
+local function hit(position: Vector3)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.one
+	p.Position = position
+	local board = Instance.new("BillboardGui")
+	board.Size = UDim2.fromScale(5, 2.2)
+	board.AlwaysOnTop = true
+	board.Parent = p
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Rotation = math.random(-15, 15)
+	label.Text = "💥" .. HITS[math.random(#HITS)]
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBlack
+	label.TextColor3 = Color3.fromRGB(255, 220, 60)
+	label.TextStrokeTransparency = 0
+	label.Parent = board
+	local s = Instance.new("Sound")
+	s.SoundId = Config.Sounds.Punch
+	s.Volume = 0.6
+	s.Parent = p
+	p.Parent = workspace
+	s:Play()
+	Debris:AddItem(p, 0.7)
+end
+
 local function goal(groupId: string)
 	local group = Config.GroupById[groupId]
 	if not group then
@@ -110,6 +144,8 @@ function Fx.start()
 			Fx.confetti(...)
 		elseif kind == "Shout" then
 			bubble(...)
+		elseif kind == "Hit" then
+			hit(...)
 		elseif kind == "Goal" then
 			goal(...)
 		end

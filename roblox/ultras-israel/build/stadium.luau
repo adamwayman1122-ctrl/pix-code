@@ -40,15 +40,36 @@ return function(roblox: any, Config: any, Patterns: any)
 		}, gui)
 	end
 
+	-- קורה בין שתי נקודות
+	local function beam(parent, name, a, b, t, color, extra)
+		local p = part(parent, name, V(t, t, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), color, extra)
+		p.CastShadow = false
+		return p
+	end
+
+	-- גדר רשת: עמודים, מוט עליון ופאנל שקוף עם חוטים. cf = מרכז תחתון, לאורך X
+	local function mesh(parent, cf, width, height)
+		local gray = rgb(172, 176, 184)
+		part(parent, "MeshPanel", V(width, height, 0.15), cf * CFrame.new(0, height / 2, 0), gray, { Transparency = 0.86, CastShadow = false })
+		for i = 1, 3 do
+			part(parent, "MeshBar", V(width, 0.14, 0.2), cf * CFrame.new(0, height * i / 3, 0), gray, { CanCollide = false, CastShadow = false })
+		end
+		local n = math.max(1, math.floor(width / 8))
+		for i = 0, n do
+			part(parent, "MeshPost", V(0.3, height, 0.3), cf * CFrame.new(-width / 2 + width * i / n, height / 2, 0), gray, { CanCollide = false, CastShadow = false })
+		end
+	end
+
 	local stadium = Instance.new("Model")
 	stadium.Name = "Stadium"
 	local noCollide = { CanCollide = false, CanQuery = false, CanTouch = false }
 
 	-- קרקע וקיר היקפי
 	local ground = make("Folder", { Name = "Ground" }, stadium)
-	part(ground, "Base", V(480, 4, 420), CFrame.new(0, -2.2, 0), rgb(92, 95, 102), { Material = Enum.Material.Concrete })
-	for _, w in { { 480, 2, 0, -209 }, { 480, 2, 0, 209 }, { 2, 420, 239, 0 }, { 2, 420, -239, 0 } } do
-		part(ground, "OuterWall", V(w[1], 26, w[2]), CFrame.new(w[3], 12.8, w[4]), rgb(58, 62, 72), { Material = Enum.Material.Concrete })
+	part(ground, "Base", V(820, 4, 760), CFrame.new(0, -2.2, 0), rgb(118, 121, 128), { Material = Enum.Material.Concrete })
+	-- גבול העולם, בלתי נראה
+	for _, w in { { 820, 2, 0, -379 }, { 820, 2, 0, 379 }, { 2, 760, 409, 0 }, { 2, 760, -409, 0 } } do
+		part(ground, "Boundary", V(w[1], 80, w[2]), CFrame.new(w[3], 40, w[4]), rgb(58, 62, 72), { Transparency = 1, CanQuery = false })
 	end
 
 	-- מגרש
@@ -57,7 +78,7 @@ return function(roblox: any, Config: any, Patterns: any)
 	local sw = (P.HalfX * 2 + 16) / stripes
 	for i = 1, stripes do
 		part(pitch, "Grass", V(sw, 0.4, P.HalfZ * 2 + 16), CFrame.new(-P.HalfX - 8 + sw * (i - 0.5), 0, 0),
-			if i % 2 == 0 then rgb(48, 128, 52) else rgb(58, 146, 60), { Material = Enum.Material.Grass })
+			if i % 2 == 0 then rgb(38, 88, 48) else rgb(42, 96, 52), { Material = Enum.Material.Grass })
 	end
 	local white = rgb(245, 245, 245)
 	local function line(x, z, sx, sz, cf)
@@ -89,20 +110,10 @@ return function(roblox: any, Config: any, Patterns: any)
 		line(0, 0, 0.6, 3.2, CFrame.new(math.cos(a) * 18, 0.23, math.sin(a) * 18) * CFrame.Angles(0, -a, 0))
 	end
 
-	-- שלטים סביב המגרש, עם פתחים בפינות
-	local adColors = {}
-	for _, g in Config.Groups do
-		table.insert(adColors, g)
-	end
+	-- גדר רשת סביב המגרש; בפינות נשאר מעבר
 	for _, s in { -1, 1 } do
-		for i = 1, 4 do
-			local g = adColors[(i + (if s == 1 then 2 else 0)) % #adColors + 1]
-			local ad = part(pitch, "AdBoard", V(46, 3, 0.6), CFrame.new(-72 + (i - 1) * 48, 1.7, s * (P.HalfZ + 9)), g.Primary)
-			sign(ad, if s == 1 then Enum.NormalId.Front else Enum.NormalId.Back, "אולטראס ישראל", g.Secondary)
-		end
-		for _, z in { -45, 45 } do
-			part(pitch, "AdBoard", V(0.6, 3, 40), CFrame.new(s * (P.HalfX + 9), 1.7, z), rgb(30, 34, 46))
-		end
+		mesh(pitch, CFrame.new(0, 0.2, s * (P.HalfZ + 10)), 200, 6)
+		mesh(pitch, CFrame.new(s * (P.HalfX + 10), 0.2, 0) * CFrame.Angles(0, math.rad(90), 0), 130, 6)
 	end
 
 	-- יציעים
@@ -122,7 +133,7 @@ return function(roblox: any, Config: any, Patterns: any)
 		model:SetAttribute("Points", 0)
 		model:SetAttribute("BannerText", g.Banners[1])
 
-		-- מדרגות: פס בטון ועליו שורת מושבים בצבע
+		-- מדרגות: טריבונת עמידה מבטון
 		for r = 1, S.Rows do
 			local h = r * S.Rise
 			part(model, "Step", V(W, h, S.Depth), origin * CFrame.new(0, h / 2, (r - 0.5) * S.Depth), rgb(150, 153, 160), { Material = Enum.Material.Concrete })
@@ -132,41 +143,101 @@ return function(roblox: any, Config: any, Patterns: any)
 		local aw = 8
 		for _, x in aisles do
 			make("WedgePart", {
-				Name = "Aisle", Size = V(aw, H, D), Anchored = true, Color = rgb(205, 208, 214), Material = Enum.Material.Concrete,
+				Name = "Aisle", Size = V(aw, H, D), Anchored = true, Transparency = 1, CastShadow = false,
 				CFrame = origin * CFrame.new(x, H / 2, D / 2 - S.Depth),
 			}, model)
 		end
+		-- מדרגות צהובות במעברים (רק למראה; הולכים על הרמפה השקופה)
+		for _, x in aisles do
+			for r = 1, S.Rows do
+				for half = 0, 1 do
+					part(model, "Stair", V(aw, 0.5, 2.1), origin * CFrame.new(x, (r - 1) * S.Rise + 1 + half - 0.2, (r - 1.5 + half / 2) * S.Depth + 1),
+						if half == 0 then rgb(236, 208, 40) else rgb(225, 226, 230), { CanCollide = false, CastShadow = false })
+				end
+			end
+		end
+		-- מעקות עמידה, עם רווחים למעבר
 		local edges = { -W / 2 }
 		for _, x in aisles do
 			table.insert(edges, x - aw / 2)
 			table.insert(edges, x + aw / 2)
 		end
 		table.insert(edges, W / 2)
-		for r = 1, S.Rows do
+		local steel = rgb(112, 108, 114)
+		for r = 2, S.Rows, 2 do
 			for b = 1, #edges, 2 do
-				local a, c = edges[b] + 0.4, edges[b + 1] - 0.4
-				local color = if Patterns.cell("Diamond", b, r, #edges, S.Rows) or r % 4 ~= 0 then g.Primary else g.Secondary
-				part(model, "Seats", V(c - a, 0.9, 1), origin * CFrame.new((a + c) / 2, r * S.Rise + 0.45, r * S.Depth - 0.6), color, { CanCollide = false })
+				local a, c = edges[b] + 1.5, edges[b + 1] - 1.5
+				local n = math.max(1, math.floor((c - a + 3) / 13))
+				local len = (c - a - (n - 1) * 3) / n
+				for i = 1, n do
+					local at = origin * CFrame.new(a + (i - 1) * (len + 3) + len / 2, r * S.Rise, (r - 1) * S.Depth + 0.4)
+					part(model, "Rail", V(len, 0.35, 0.35), at * CFrame.new(0, 3, 0), steel, { CastShadow = false })
+					for _, e in { -1, 1 } do
+						part(model, "RailPost", V(0.35, 3, 0.35), at * CFrame.new(e * (len / 2 - 0.17), 1.5, 0), steel, { CastShadow = false })
+					end
+				end
 			end
 		end
 
 		-- קיר אחורי עם שם
-		local wall = part(model, "BackWall", V(W, 46, 2), origin * CFrame.new(0, 23, D + 1), g.Primary)
+		local wall = part(model, "BackWall", V(W, 46, 2), origin * CFrame.new(0, 23, D + 1), rgb(74, 82, 102))
 		part(model, "WallStripe", V(W, 1.5, 0.4), origin * CFrame.new(0, 31, D - 0.2), g.Secondary)
 		local nameplate = part(model, "Nameplate", V(math.min(W - 6, 90), 11, 0.4), origin * CFrame.new(0, 38, D - 0.2), g.Primary)
 		sign(nameplate, Enum.NormalId.Front, g.Name, g.Secondary)
 		wall.CastShadow = false
-		-- גג
-		part(model, "Roof", V(W, 1.2, 40), origin * CFrame.new(0, 46.6, D - 18), rgb(70, 75, 86), { Material = Enum.Material.Metal })
-		part(model, "RoofEdge", V(W, 2.4, 1), origin * CFrame.new(0, 46.6, D - 38.5), g.Secondary)
+		-- גג לבן על מסבכים
+		local frame = rgb(240, 242, 246)
+		part(model, "Roof", V(W, 0.6, 46), origin * CFrame.new(0, 51, D - 21), frame, { Transparency = 0.25, CastShadow = false })
+		local zf, zb = D - 43, D - 1
+		local function at(x, y, z)
+			return (origin * CFrame.new(x, y, z)).Position
+		end
+		for _, z in { zf, D - 22 } do
+			beam(model, "Truss", at(-W / 2, 50.4, z), at(W / 2, 50.4, z), 0.7, frame, noCollide)
+			beam(model, "Truss", at(-W / 2, 45, z), at(W / 2, 45, z), 0.7, frame, noCollide)
+			local n = math.floor(W / 9)
+			for i = 0, n - 1 do
+				local x0, x1 = -W / 2 + W * i / n, -W / 2 + W * (i + 1) / n
+				local up = i % 2 == 0
+				beam(model, "Truss", at(x0, if up then 45 else 50.4, z), at(x1, if up then 50.4 else 45, z), 0.45, frame, noCollide)
+			end
+		end
+		local ribs = math.max(3, math.floor(W / 24))
+		for i = 0, ribs do
+			local x = -W / 2 + 0.5 + (W - 1) * i / ribs
+			beam(model, "Truss", at(x, 45, zf), at(x, 45, zb), 0.6, frame, noCollide)
+			for k = 0, 5 do
+				local z0, z1 = zf + (zb - zf) * k / 6, zf + (zb - zf) * (k + 1) / 6
+				local up = k % 2 == 0
+				beam(model, "Truss", at(x, if up then 45 else 50.4, z0), at(x, if up then 50.4 else 45, z1), 0.4, frame, noCollide)
+			end
+		end
 		for _, s in { -1, 1 } do
-			-- גדר צד גבוהה בין הארגונים
-			part(model, "SideFence", V(0.6, 12, D + 8), origin * CFrame.new(s * (W / 2 + 0.3), 24, D / 2 - 4), rgb(40, 44, 54), { Transparency = 0.45 })
-			part(model, "SideWall", V(0.8, 18, D), origin * CFrame.new(s * (W / 2 + 0.3), 9, D / 2), rgb(40, 44, 54))
+			part(model, "SideWall", V(0.8, 6, D), origin * CFrame.new(s * (W / 2 + 0.4), 3, D / 2), rgb(74, 82, 102))
+			-- גדר רשת גבוהה בין הארגונים, מדורגת עם היציע
+			for k = 0, 3 do
+				mesh(model, origin * CFrame.new(s * (W / 2 + 0.4), 6 + k * 7, D * (k + 0.5) / 4) * CFrame.Angles(0, math.rad(90), 0), D / 4, 11)
+				if k > 0 then
+					part(model, "SideWall", V(0.8, 7 * k, D / 4), origin * CFrame.new(s * (W / 2 + 0.4), 6 + 3.5 * k, D * (k + 0.5) / 4), rgb(74, 82, 102))
+				end
+			end
+		end
+
+		-- שלטי בד על הגדר, בצבעי הארגון, קריאים משני הצדדים
+		local span = math.min(W - 6, if W > 100 then 196 else 60)
+		local nb = if W > 100 then 6 else 3
+		for i = 1, nb do
+			local flip = i % 2 == 0
+			local cloth = part(model, "FenceBanner", V(span / nb - 1, 4.2, 0.12), origin * CFrame.new((i - 0.5 - nb / 2) * span / nb, 3.4, -20.3),
+				if flip then g.Secondary else g.Primary, noCollide)
+			cloth.Material = Enum.Material.Fabric
+			for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+				sign(cloth, face, g.Banners[(i - 1) % #g.Banners + 1], if flip then g.Primary else g.Secondary)
+			end
 		end
 
 		-- באנר ראשי מעל חזית הגג
-		local banner = part(model, "HangingBanner", V(math.min(W - 10, 60), 7, 0.3), origin * CFrame.new(0, 51.4, D - 38.5), g.Secondary, noCollide)
+		local banner = part(model, "HangingBanner", V(math.min(W - 10, 60), 7, 0.3), origin * CFrame.new(0, 55.2, D - 43), g.Secondary, noCollide)
 		sign(banner, Enum.NormalId.Front, g.Banners[1], g.Primary)
 
 		-- במת מוביל העידוד ועמדות
@@ -217,10 +288,19 @@ return function(roblox: any, Config: any, Patterns: any)
 	local corners = make("Folder", { Name = "Corners" }, stadium)
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
-			local base = V(sx * 165, 0, sz * 128)
-			part(corners, "Tower", V(4, 70, 4), CFrame.new(base + V(0, 35, 0)), rgb(80, 85, 96), { Material = Enum.Material.Metal })
-			local lamp = part(corners, "Floodlight", V(20, 10, 1.5), CFrame.lookAt(base + V(0, 72, 0), V(0, 0, 0)), rgb(255, 250, 235), { Material = Enum.Material.Neon })
+			local base = V(sx * 200, 0, sz * 165)
+			part(corners, "Tower", V(4, 80, 4), CFrame.new(base + V(0, 40, 0)), rgb(80, 85, 96), { Material = Enum.Material.Metal })
+			local lamp = part(corners, "Floodlight", V(20, 10, 1.5), CFrame.lookAt(base + V(0, 82, 0), V(0, 0, 0)), rgb(255, 250, 235), { Material = Enum.Material.Neon })
 			make("SpotLight", { Face = Enum.NormalId.Front, Range = 60, Angle = 100, Brightness = 3 }, lamp)
+			-- קיר פינה עם שער כניסה
+			local slate = rgb(74, 82, 102)
+			part(corners, "CornerWall", V(27, 24, 2), CFrame.new(sx * 124, 12, sz * 152), slate)
+			part(corners, "CornerWall", V(26, 24, 2), CFrame.new(sx * 175, 12, sz * 152), slate)
+			part(corners, "CornerWall", V(2, 24, 77), CFrame.new(sx * 187, 12, sz * 114.5), slate)
+			local lintel = part(corners, "GateSign", V(25, 8, 2.4), CFrame.new(sx * 149.7, 20, sz * 152), rgb(30, 34, 46))
+			for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+				sign(lintel, face, "שער " .. ((sx + 1) + (sz + 1) / 2 + 1), rgb(255, 255, 255))
+			end
 			-- לוח מופנה למרכז
 			if sx == sz then
 				local pos = V(sx * 142, 30, sz * 106)
@@ -236,11 +316,82 @@ return function(roblox: any, Config: any, Patterns: any)
 			end
 		end
 	end
-	part(corners, "Plaza", V(44, 0.4, 44), CFrame.new(140, 0, -108), rgb(120, 125, 138), { Material = Enum.Material.Cobblestone })
+	-- מחוץ לאצטדיון ------------------------------------------------------
+	local city = make("Folder", { Name = "City" }, stadium)
+	local asphalt, paint = rgb(62, 64, 70), rgb(235, 235, 235)
+	local RX, RZ, road = 235, 205, 30
+	for _, s in { -1, 1 } do
+		part(city, "Road", V(RX * 2 + road, 0.2, road), CFrame.new(0, -0.1, s * RZ), asphalt, { Material = Enum.Material.Asphalt })
+		part(city, "Road", V(road, 0.2, RZ * 2 - road), CFrame.new(s * RX, -0.1, 0), asphalt, { Material = Enum.Material.Asphalt })
+		for i = -11, 11 do
+			part(city, "RoadLine", V(8, 0.05, 0.6), CFrame.new(i * 20, 0.03, s * RZ), paint, noCollide)
+		end
+		for i = -9, 9 do
+			part(city, "RoadLine", V(0.6, 0.05, 8), CFrame.new(s * RX, 0.03, i * 20), paint, noCollide)
+		end
+		for i = -4, 4 do
+			for _, spot in { V(i * 52, 0, s * (RZ + 19)), V(s * (RX + 19), 0, i * 44) } do
+				part(city, "LampPost", V(0.7, 18, 0.7), CFrame.new(spot + V(0, 9, 0)), rgb(50, 54, 64), { CastShadow = false })
+				local bulb = part(city, "Lamp", V(2.4, 0.8, 2.4), CFrame.new(spot + V(0, 18, 0)), rgb(255, 236, 190), { Material = Enum.Material.Neon, CastShadow = false })
+				make("PointLight", { Range = 34, Brightness = 0.8, Color = rgb(255, 226, 170) }, bulb)
+			end
+		end
+	end
+	-- בניינים
+	local walls = { rgb(214, 205, 188), rgb(196, 188, 176), rgb(226, 220, 208), rgb(176, 160, 142), rgb(160, 166, 176) }
+	local function building(x, z, yaw)
+		local h = 34 + math.floor(rand() * 5) * 11
+		local w = 40 + math.floor(rand() * 10)
+		local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		part(city, "Building", V(w, h, 34), cf * CFrame.new(0, h / 2, 0), walls[1 + math.floor(rand() * #walls)], { Material = Enum.Material.Concrete })
+		for y = 16, h - 6, 11 do
+			part(city, "Windows", V(w - 6, 4.5, 0.4), cf * CFrame.new(0, y, -17.1), rgb(72, 98, 124), { Material = Enum.Material.Glass, CastShadow = false })
+			part(city, "Balcony", V(w * 0.4, 1, 4), cf * CFrame.new(0, y - 3, -19), rgb(230, 230, 230), { CastShadow = false })
+		end
+		local shop = part(city, "Shop", V(w - 4, 7, 0.4), cf * CFrame.new(0, 4, -17.1), rgb(44, 48, 60), { CastShadow = false })
+		local names = { "פלאפל", "קיוסק", "פיצה", "קפה", "מאפייה", "גלידה" }
+		local awning = part(city, "ShopSign", V(w - 4, 3, 2.5), cf * CFrame.new(0, 9.2, -18), Config.Palette[4 + math.floor(rand() * 9)])
+		sign(awning, Enum.NormalId.Front, names[1 + math.floor(rand() * #names)], rgb(255, 255, 255))
+		return shop
+	end
+	for i = -5, 5 do
+		building(i * 58, -278, 180)
+		if math.abs(i) > 1 then
+			building(i * 58, 278, 0)
+		end
+	end
+	for i = -3, 3 do
+		building(315, i * 58, 90)
+		building(-315, i * 58, -90)
+	end
+	-- כיכר מכות מול השער הדרומי: רחבה פתוחה, מכוניות ובובות אימון
+	part(city, "Square", V(150, 0.3, 90), CFrame.new(0, -0.04, 274), rgb(150, 146, 140), { Material = Enum.Material.Cobblestone })
+	local arch = part(city, "SquareSign", V(44, 6, 1), CFrame.new(0, 17, 234), rgb(30, 34, 46))
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		sign(arch, face, "רחבת המכות", rgb(255, 208, 0))
+	end
+	for _, sx in { -1, 1 } do
+		part(city, "SquarePole", V(1, 20, 1), CFrame.new(sx * 22, 10, 234), rgb(60, 64, 76))
+		for i = 0, 2 do
+			local car = CFrame.new(sx * 62, 0, 250 + i * 18)
+			part(city, "Car", V(12, 2.6, 6), car * CFrame.new(0, 2.2, 0), Config.Palette[3 + i * 2 + (if sx > 0 then 1 else 0)])
+			part(city, "CarTop", V(6.5, 2.2, 5.4), car * CFrame.new(0.4, 4.6, 0), rgb(40, 50, 64), { Material = Enum.Material.Glass })
+			for _, wx in { -3.8, 3.8 } do
+				part(city, "Wheels", V(2.2, 2.2, 6.4), car * CFrame.new(wx, 1.1, 0), rgb(24, 24, 26))
+			end
+		end
+	end
+	for i = 1, 4 do
+		local cf = CFrame.new(-37.5 + i * 15, 0, 302)
+		part(city, "DummyBase", V(3.4, 0.6, 3.4), cf * CFrame.new(0, 0.4, 0), rgb(50, 54, 64))
+		local bag = part(city, "Dummy", V(2.2, 5, 2), cf * CFrame.new(0, 3.2, 0), rgb(186, 60, 50), { Material = Enum.Material.Fabric })
+		bag:AddTag("UltrasDummy")
+		part(city, "DummyHead", V(1.5, 1.5, 1.5), cf * CFrame.new(0, 6.5, 0), rgb(222, 184, 135), { Material = Enum.Material.Fabric })
+	end
 	make("SpawnLocation", {
-		Name = "Entrance", Size = V(16, 0.6, 16), CFrame = CFrame.lookAt(V(136, 0.4, -100), V(0, 0.4, 0)), Anchored = true,
+		Name = "Entrance", Size = V(16, 0.4, 16), CFrame = CFrame.lookAt(V(149, 0.1, 178), V(149, 0.1, 0)), Anchored = true,
 		Color = rgb(60, 160, 255), Neutral = true, Duration = 0, TopSurface = Enum.SurfaceType.Smooth,
-	}, corners)
+	}, city)
 
 	return stadium
 end

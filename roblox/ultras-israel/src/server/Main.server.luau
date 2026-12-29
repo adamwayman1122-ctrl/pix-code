@@ -7,6 +7,7 @@ local Points = require(script.Parent.Points)
 local Outfits = require(script.Parent.Outfits)
 local Gear = require(script.Parent.Gear)
 local Match = require(script.Parent.Match)
+local Street = require(script.Parent.Street)
 
 local Remotes = ReplicatedStorage.Remotes
 local State = ReplicatedStorage:WaitForChild("State")
@@ -47,12 +48,14 @@ end
 local function goHome(player: Player)
 	local group, char = groupOf(player), player.Character
 	if group and char then
+		Street.stopFighting(player)
 		local origin = (Sections:FindFirstChild(group.Id) :: any).Origin.CFrame
 		local x = math.random(-8, 8)
 		char:PivotTo(origin * CFrame.new(x, 4, -3.5))
 	end
 end
 Match.TeleportHome = goHome
+Street.Notify = notify
 
 local function dress(player: Player)
 	local char = player.Character
@@ -105,6 +108,10 @@ end
 function actions.Gear(player, data)
 	local group = groupOf(player)
 	if not group then
+		return
+	end
+	if player:GetAttribute("Fighting") then
+		notify(player, "קודם צא מהמכות")
 		return
 	end
 	if player:GetAttribute("Playing") then
@@ -267,6 +274,7 @@ function actions.MatchJoin(player, data)
 	if not groupOf(player) then
 		return
 	end
+	Street.stopFighting(player)
 	local err = Match.join(player, data.Side)
 	notify(player, err or "אתה על המגרש! לחיצה ארוכה = בעיטה חזקה")
 end
@@ -277,6 +285,32 @@ end
 
 function actions.Kick(player, data)
 	Match.kick(player, data.Dir, data.Power)
+end
+
+local function canGoOut(player: Player): boolean
+	if player:GetAttribute("Playing") then
+		notify(player, "קודם צא מהמשחק")
+		return false
+	end
+	return groupOf(player) ~= nil
+end
+
+function actions.March(player)
+	if canGoOut(player) then
+		Street.march(player, groupOf(player))
+	end
+end
+
+function actions.Fight(player)
+	if canGoOut(player) then
+		Street.fight(player)
+	end
+end
+
+function actions.StopFight(player)
+	if player:GetAttribute("Fighting") then
+		goHome(player)
+	end
 end
 
 Remotes.Action.OnServerEvent:Connect(function(player: Player, name: any, data: any)
@@ -332,6 +366,7 @@ for _, player in Players:GetPlayers() do
 end
 Players.PlayerRemoving:Connect(function(player)
 	Match.removed(player)
+	Street.removed(player)
 	Points.clear(player)
 	worn[player] = nil
 	budget[player] = nil
@@ -339,3 +374,4 @@ end)
 
 Gear.start()
 Points.start()
+Street.start()

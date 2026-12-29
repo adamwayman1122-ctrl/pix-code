@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Patterns = require(ReplicatedStorage.Shared.Patterns)
 local Kick = require(script.Parent.Kick)
+local Marchers = require(script.Parent.Marchers)
 
 local Ui = {}
 local player = Players.LocalPlayer
@@ -319,6 +320,48 @@ panels.Pose = {
 	end,
 }
 
+panels.March = {
+	Title = "🚶 צעדה",
+	Build = function()
+		local section = mySection()
+		local active = section and Marchers.isActive(section)
+		heading("צועדים ברחובות סביב האצטדיון עד השער, עם באנר, תופים ואבוקות", 1)
+		button(body, if active then "הצטרף לצעדה" else "התחל צעדה", OK, UDim2.new(1, 0, 0, 60), 2, function()
+			Marchers.auto = true
+			send("March")
+			Ui.close()
+		end)
+		button(body, if Marchers.auto then "הליכה אוטומטית: פועלת" else "הליכה אוטומטית: כבויה", CARD, UDim2.new(1, 0, 0, 50), 3, function()
+			Marchers.auto = not Marchers.auto
+			open("March")
+		end)
+		heading("אפשר לקחת דגל, אבוקה או תוף ולצעוד איתם", 4)
+		button(body, "🎒 לציוד", CARD, UDim2.new(1, 0, 0, 50), 5, function()
+			open("Gear")
+		end)
+	end,
+}
+
+panels.Fight = {
+	Title = "👊 מכות",
+	Build = function()
+		if player:GetAttribute("Fighting") then
+			button(body, "צא מהמכות וחזור ליציע", rgb(150, 45, 50), UDim2.new(1, 0, 0, 60), 1, function()
+				send("StopFight")
+				Ui.close()
+			end)
+			return
+		end
+		heading("רק מחוץ לאצטדיון, ורק מול מי שגם בחר להיכנס", 1)
+		button(body, "👊 לרחבת המכות", OK, UDim2.new(1, 0, 0, 60), 2, function()
+			send("Fight")
+			Ui.close()
+		end)
+		heading("לוחצים על המסך כדי לתת אגרוף. מי שנופל קם אחרי כמה שניות", 3)
+		heading("אין עם מי? יש ברחבה בובות אימון", 4)
+	end,
+}
+
 panels.Match = {
 	Title = "⚽ משחק",
 	Build = function()
@@ -438,15 +481,15 @@ end
 
 local function buildToolbar()
 	local bar = make("Frame", {
-		Name = "Toolbar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, -10),
-		Size = UDim2.fromOffset(152, 312), Parent = gui,
+		Name = "Toolbar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, -30),
+		Size = UDim2.fromOffset(136, 344), Parent = gui,
 	}, {
-		make("UIGridLayout", { CellSize = UDim2.fromOffset(72, 72), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		make("UIGridLayout", { CellSize = UDim2.fromOffset(64, 64), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	autoScale(bar)
 	local items: { any } = {
 		{ "🎒", "ציוד", "Gear" }, { "👕", "בגדים", "Outfit" }, { "🎵", "שירים", "Chant" }, { "🎨", "תפאורה", "Tifo" },
-		{ "🙌", "תנועות", "Pose" }, { "⚽", "משחק", "Match" }, { "🏟️", "ארגון", "Group" }, { "🏠", "ליציע", nil },
+		{ "🙌", "תנועות", "Pose" }, { "⚽", "משחק", "Match" }, { "🚶", "צעדה", "March" }, { "👊", "מכות", "Fight" }, { "🏟️", "ארגון", "Group" }, { "🏠", "ליציע", nil },
 	}
 	for i, item in items do
 		local b = button(bar, item[1] .. "\n" .. item[2], BG, UDim2.new(), i, function()
@@ -459,7 +502,7 @@ local function buildToolbar()
 			end
 		end)
 		b.BackgroundTransparency = 0.15
-		b.TextSize = 17
+		b.TextSize = 16
 	end
 end
 

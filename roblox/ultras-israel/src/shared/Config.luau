@@ -130,6 +130,7 @@ Config.TifoShare = 0.3 -- איזה חלק מהיציע צריך להצטרף ל�
 Config.FlareSeconds = 75
 Config.SmokeSeconds = 22
 Config.MaxSmokes = 20
+Config.Fight = { Damage = 10, Range = 6.5, Cooldown = 0.45, DownSeconds = 3, SafeSeconds = 6 }
 Config.MatchMinutes = { 2, 4, 8 }
 Config.BotsPerTeam = 5
 
@@ -140,6 +141,7 @@ Config.Sounds = {
 	Siren = "rbxasset://sounds/electronicpingshort.wav",
 	Pop = "rbxasset://sounds/Rocket shot.wav",
 	Fuse = "rbxasset://sounds/Rocket whoosh 01.wav",
+	Punch = "rbxasset://sounds/hit.wav",
 	Kick = "rbxasset://sounds/Kerplunk.wav",
 	Whistle = "rbxasset://sounds/victory.wav",
 }

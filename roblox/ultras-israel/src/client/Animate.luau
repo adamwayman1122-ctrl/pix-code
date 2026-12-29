@@ -61,6 +61,10 @@ local poses: { [string]: (any, number) -> () } = {
 			j.Waist.Transform *= A(0, 0, s)
 		end
 	end,
+	Guard = function(j, t)
+		local b = math.sin(t * 7) * 0.08
+		arms(j, A(1.2 + b, 0.3, 0), A(1.2 - b, -0.3, 0))
+	end,
 	Drum = function(j, t)
 		arms(j, A(1.0 + math.sin(t * 9) * 0.25, 0, 0), A(1.0 - math.sin(t * 9) * 0.25, 0, 0))
 	end,
@@ -152,6 +156,15 @@ function Animate.start()
 		for _, player in Players:GetPlayers() do
 			local char = player.Character
 			if char then
+				local punch = char:GetAttribute("PunchAt") :: number?
+				local since = if punch then workspace:GetServerTimeNow() - punch else 1
+				if since >= 0 and since < 0.3 then
+					local reach = math.sin(since / 0.3 * math.pi)
+					local right = (char:GetAttribute("PunchSide") :: any) == 1
+					local out, guard = A(0.9 + reach * 0.8, 0, 0), A(1.1, 0, 0)
+					arms(jointsOf(char), if right then out else guard, if right then guard else out)
+					continue
+				end
 				local pose = char:GetAttribute("ToolPose") or player:GetAttribute("Pose")
 				local fn = poses[pose :: any]
 				if fn then

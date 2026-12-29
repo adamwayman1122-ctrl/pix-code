@@ -21,13 +21,13 @@
     "Workspace": { "$properties": { "StreamingEnabled": false } },
     "Lighting": {
       "$properties": {
-        "ClockTime": 19.2,
+        "ClockTime": 16.4,
         "Brightness": 2,
         "Ambient": [0.36, 0.38, 0.45],
         "OutdoorAmbient": [0.42, 0.44, 0.52],
         "GlobalShadows": true
       },
-      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.5, "Size": 24, "Threshold": 1.6 } }
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.3, "Size": 24, "Threshold": 1.6 } }
     }
   }
 }
