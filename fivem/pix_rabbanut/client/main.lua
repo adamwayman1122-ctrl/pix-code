@@ -5,6 +5,8 @@ local busy = false       -- באמצע תפילה / טבילה
 local reqId, pending = 0, {}
 local kippah, oldHat = nil, nil
 
+Extra = { points = {} } -- נקודות שמוסיף client/extra.lua
+
 local function ui(msg) SendNUIMessage(msg) end
 
 local function updateFocus()
@@ -53,7 +55,8 @@ local function open(view, id)
             type = 'open', view = view, id = id, state = state,
             config = {
                 levels = Config.Levels, checklist = Config.Checklist, kippot = Config.Kippot,
-                minyan = Config.MinyanSize, weddingFee = Config.WeddingFee, divorceFee = Config.DivorceFee,
+                weddingFee = Config.WeddingFee, divorceFee = Config.DivorceFee, caseFee = Config.CaseFee, chametz = Config.ChametzPieces,
+                meatPrice = Config.Meat.price, meatWait = Config.MeatWaitMinutes, warnings = Config.ShabbatWarnings,
             },
         })
         updateFocus()
@@ -71,8 +74,15 @@ RegisterNUICallback('close', function(_, cb) close(); cb({}) end)
 -- ===== הודעות =====
 RegisterNetEvent('pix_rabbanut:notify', function(text, kind) ui({ type = 'toast', text = text, kind = kind }) end)
 
-RegisterNetEvent('pix_rabbanut:shabbat', function(on)
-    ui({ type = 'banner', title = on and 'שבת שלום' or 'שבוע טוב', text = on and 'השבת נכנסה. משרד הרבנות סגור' or 'השבת יצאה. הרבנות חזרה לפעול' })
+RegisterNetEvent('pix_rabbanut:banner', function(title, text) ui({ type = 'banner', title = title, text = text }) end)
+RegisterNetEvent('pix_rabbanut:sound', function(name) ui({ type = 'sound', name = name }) end)
+
+RegisterNetEvent('pix_rabbanut:shabbat', function(on, name)
+    local sat = name == 'שבת'
+    ui({
+        type = 'banner', title = on and (sat and 'שבת שלום' or 'חג שמח') or (sat and 'שבוע טוב' or 'מועדים לשמחה'),
+        text = on and (name .. ': משרד הרבנות סגור') or 'הרבנות חזרה לפעול',
+    })
     PlaySoundFrontend(-1, on and 'Air_Defences_Activated' or 'CHECKPOINT_PERFECT', on and 'DLC_sum20_Business_Battle_AC_Sounds' or 'HUD_MINI_GAME_SOUNDSET', true)
 end)
 
@@ -133,7 +143,8 @@ RegisterNetEvent('pix_rabbanut:scene', function(kind, seconds)
     if busy then return end
     busy = true
     local ped = PlayerPedId()
-    local titles = { pray = 'תפילת ' .. prayerTitle(), tefillin = 'הנחת תפילין', mikveh = 'טבילה במקווה' }
+    local titles = { pray = 'תפילת ' .. prayerTitle(), tefillin = 'הנחת תפילין', mikveh = 'טבילה במקווה',
+        slaughter = 'שחיטה', stamp = 'בדיקה והחתמה', kaddish = 'אמירת קדיש' }
     ui({ type = 'progress', title = titles[kind], seconds = seconds })
     if kind == 'mikveh' then
         DoScreenFadeOut(800)
@@ -143,7 +154,7 @@ RegisterNetEvent('pix_rabbanut:scene', function(kind, seconds)
         heal(200)
         DoScreenFadeIn(1200)
     else
-        TaskStartScenarioInPlace(ped, Config.PrayerScenario, 0, true)
+        TaskStartScenarioInPlace(ped, kind == 'stamp' and 'WORLD_HUMAN_CLIPBOARD' or kind == 'slaughter' and 'PROP_HUMAN_BUM_BIN' or Config.PrayerScenario, 0, true)
         Wait(seconds * 1000)
         ClearPedTasks(ped)
         if kind == 'tefillin' then ui({ type = 'toast', text = 'תזכה למצוות!', kind = 'success' }) end
@@ -152,14 +163,43 @@ RegisterNetEvent('pix_rabbanut:scene', function(kind, seconds)
 end)
 
 -- ===== נקודות בעולם =====
-local points = {
-    { coords = Config.Office.coords,    text = 'משרד הרבנות', use = function() open('office') end },
-    { coords = Config.Synagogue.coords, text = 'בית הכנסת',   use = function() open('synagogue') end },
-    { coords = Config.Mikveh.coords,    text = ('טבילה במקווה ($%d)'):format(Config.MikvehFee), use = function() request('mikveh') end },
+local points, blips = {}, {}
+local placeInfo = {
+    office    = { conf = Config.Office,    text = 'משרד הרבנות', use = function() open('office') end },
+    synagogue = { conf = Config.Synagogue, text = 'בית הכנסת',   use = function() open('synagogue') end },
+    mikveh    = { conf = Config.Mikveh,    text = ('טבילה במקווה ($%d)'):format(Config.MikvehFee), use = function() request('mikveh') end },
+    slaughter = { conf = Config.Slaughter, text = 'בית המטבחיים', use = function() open('slaughter') end },
+    cemetery  = { conf = Config.Cemetery,  text = 'בית העלמין',   use = function() open('cemetery') end },
 }
-for _, r in ipairs(Config.Restaurants) do
-    points[#points + 1] = { coords = r.coords, restaurant = r.id, label = r.label, use = function() open('certificate', r.id) end }
+
+local function vec(c) return vector3(c.x + 0.0, c.y + 0.0, c.z + 0.0) end
+
+-- נבנה מחדש בכל פעם שהרב הראשי משנה מיקום
+local function rebuild(places)
+    if not places then return end
+    for _, b in ipairs(blips) do RemoveBlip(b) end
+    points, blips = {}, {}
+    for key, info in pairs(placeInfo) do
+        local c = vec(places.points[key])
+        points[#points + 1] = { coords = c, text = info.text, use = info.use }
+        local b = AddBlipForCoord(c.x, c.y, c.z)
+        SetBlipSprite(b, info.conf.blip.sprite)
+        SetBlipColour(b, info.conf.blip.color)
+        SetBlipScale(b, 0.8)
+        SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentSubstringPlayerName(info.conf.blip.name)
+        EndTextCommandSetBlipName(b)
+        blips[#blips + 1] = b
+    end
+    for _, r in ipairs(places.restaurants) do
+        points[#points + 1] = { coords = vec(r.coords), restaurant = r.id, label = r.label, use = function() open('certificate', r.id) end }
+    end
+    Extra.center = vec(places.points.synagogue)
 end
+AddStateBagChangeHandler('pixPlaces', 'global', function(_, _, value) rebuild(value) end)
+rebuild(GlobalState.pixPlaces)
+Extra.request, Extra.open, Extra.ui = request, open, ui
 
 local function label(p)
     if not p.restaurant then return p.text end
@@ -174,27 +214,21 @@ local function setPrompt(text)
 end
 
 CreateThread(function()
-    for _, place in ipairs({ Config.Office, Config.Synagogue, Config.Mikveh }) do
-        local b = AddBlipForCoord(place.coords.x, place.coords.y, place.coords.z)
-        SetBlipSprite(b, place.blip.sprite)
-        SetBlipColour(b, place.blip.color)
-        SetBlipScale(b, 0.8)
-        SetBlipAsShortRange(b, true)
-        BeginTextCommandSetBlipName('STRING')
-        AddTextComponentSubstringPlayerName(place.blip.name)
-        EndTextCommandSetBlipName(b)
-    end
-
     while true do
         local sleep, active = 800, nil
         if not uiOpen and not consentOpen and not busy then
             local pos = GetEntityCoords(PlayerPedId())
-            for _, p in ipairs(points) do
-                local dist = #(pos - p.coords)
-                if dist < 15.0 then
-                    sleep = 0
-                    DrawMarker(2, p.coords.x, p.coords.y, p.coords.z + 0.1, 0.0, 0.0, 0.0, 180.0, 0.0, 0.0, 0.25, 0.25, 0.2, 74, 134, 214, 190, false, true, 2, false, nil, nil, false)
-                    if dist < Config.InteractDistance then active = p end
+            local best = Config.InteractDistance
+            for _, list in ipairs({ points, Extra.points }) do
+                for _, p in ipairs(list) do
+                    local dist = #(pos - p.coords)
+                    if dist < (p.range or 15.0) then
+                        sleep = 0
+                        if not p.hidden then
+                            DrawMarker(2, p.coords.x, p.coords.y, p.coords.z + 0.1, 0.0, 0.0, 0.0, 180.0, 0.0, 0.0, 0.25, 0.25, 0.2, 74, 134, 214, 190, false, true, 2, false, nil, nil, false)
+                        end
+                        if dist < best then active, best = p, dist end
+                    end
                 end
             end
         end

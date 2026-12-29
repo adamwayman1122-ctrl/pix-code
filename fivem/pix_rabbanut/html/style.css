@@ -63,6 +63,15 @@ label { display: grid; gap: 4px; }
 .kippot button[aria-pressed=true] { border: 2px solid var(--blue); padding: 13px 5px; }
 .kippot i { width: 58px; height: 30px; border-radius: 58px 58px 8px 8px / 52px 52px 8px 8px; border: 1px solid #0004; }
 
+input[type=checkbox] { width: auto; }
+.pair { display: grid; grid-template-columns: 140px 1fr; gap: 8px; }
+.numbers { display: flex; gap: 34px; } .numbers b { display: block; font-size: 34px; line-height: 1.1; color: var(--blue-dark); }
+.cert.stone { background: #e4e4e0; border: 1px solid #a9a9a2; border-radius: 120px 120px 4px 4px; padding: 34px 40px 22px; }
+.menorah { display: flex; justify-content: center; align-items: flex-end; gap: 16px; padding: 24px 0 8px; border-bottom: 6px solid #a97b22; }
+.menorah i { position: relative; width: 9px; height: 40px; background: #cfc8b5; border-radius: 2px; }
+.menorah i.shamash { height: 58px; } .menorah i.ready, .menorah i.lit { background: var(--blue); }
+.menorah i.lit::before { content: ''; position: absolute; bottom: 100%; left: -1px; width: 11px; height: 17px; background: #f29a1f; border-radius: 50% 50% 50% 50% / 70% 70% 30% 30%; }
+
 #prompt { position: fixed; bottom: 7vh; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: #12203af0; color: #fff; padding: 9px 16px; border-radius: 10px; }
 kbd { background: #fff; color: var(--ink); border-radius: 5px; padding: 1px 9px; font: 700 15px Arial; }
 #toasts { position: fixed; top: 20px; left: 20px; width: 320px; display: grid; gap: 8px; z-index: 5; }

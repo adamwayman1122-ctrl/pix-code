@@ -98,4 +98,4 @@ First launch (or after signing out) shows the sign-in screen: Continue with Goog
 Untested against the real services in development: Netlify, Gemini/Stability image APIs, real MCP servers and the installer auto-update (all verified only against local mock servers).
 
 ## Bundled FiveM resource: Rabbanut
-`fivem/pix_rabbanut` is a ready-to-use Hebrew rabbinate roleplay system (kashrut certificates, kippah and prayer at the synagogue, weddings, mikveh, Shabbat) for ESX, QBCore, Qbox and standalone. See its README for installation.
+`fivem/pix_rabbanut` is a ready-to-use Hebrew rabbinate roleplay system (kashrut certificates, kippah and prayer at the synagogue, weddings, court, holidays, kosher meat, burial, Shabbat) for ESX, QBCore, Qbox and standalone. See its README for installation.

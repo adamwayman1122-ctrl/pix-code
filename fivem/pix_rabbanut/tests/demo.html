@@ -9,17 +9,22 @@
 <script>
 // נתוני דוגמה כדי לראות את המסכים בדפדפן בלי שרת. לא נטען במשחק.
 const now = Math.floor(Date.now() / 1000)
-const state = { ok: true, staff: true, chief: true, duty: true, shabbat: false, money: true, name: 'הרב דוד לוי', treasury: 48250, shabbatMode: 'auto', marriages: 3,
+const state = { ok: true, staff: true, chief: true, duty: true, shabbat: false, money: true, name: 'הרב דוד לוי', treasury: 48250, shabbatMode: 'auto', marriages: 3, minyan: 10, dayan: true, shochet: true, meat: { raw: 5, stamped: 14 }, hebrew: 'כ"ז בכסלו', holiday: { id: 'hanukkah', name: 'חנוכה', day: 3 }, candleLit: true, points: 4,
+  leaders: [{ name: 'מנדי כץ', n: 21 }, { name: 'הרב דוד לוי', n: 4 }], observant: true, meatUntil: now + 1200, settings: { minyan: 10, utcOffset: 2 }, holidayMode: 'auto',
+  ketubah: { a: 'דוד לוי', b: 'נועה כהן', rabbi: 'משה כהן', at: now - 9e6 }, fines: [{ id: 5, label: 'אפ-אן-אטום', amount: 3000, reason: 'בשר בלי חותמת' }],
+  graves: [{ id: 6, name: 'אברהם ביטון', text: 'איש חסד ואוהב הבריות', at: now - 4e5, kaddish: 12 }],
+  myCases: [{ id: 31, plaintiff: 'הרב דוד לוי', defendant: 'יוסי מזרחי', claim: 'לא החזיר הלוואה', amount: 8000, status: 'closed', award: 6000, ruling: 'ישיב את רוב הסכום', dayan: 'משה כהן', paid: true, canCollect: true }],
+  cases: [{ id: 32, plaintiff: 'דנה פרץ', defendant: 'רון שלו', claim: 'פגע לי ברכב', amount: 5000, status: 'open' }, { id: 33, plaintiff: 'אלי בר', defendant: 'גיל נוי', claim: 'הפר חוזה שכירות', amount: 9000, status: 'scheduled', when: 'יום שלישי 21:00' }],
   restaurants: [
-    { id: 'burgershot', label: 'בורגר שוט', status: 'approved', level: 'mehadrin', certNo: 14, inspector: 'משה כהן', expiresAt: now + 9e5, valid: true, canRequest: true },
-    { id: 'pizzathis', label: 'פיצה דיס', status: 'pending', level: 'mehadrin', requestedBy: 'יוסי מזרחי' },
+    { id: 'burgershot', label: 'בורגר שוט', status: 'approved', level: 'mehadrin', certNo: 14, inspector: 'משה כהן', expiresAt: now + 9e5, valid: true, canRequest: true, stock: 45, warnings: 1 },
+    { id: 'pizzathis', label: 'פיצה דיס', status: 'pending', level: 'mehadrin', requestedBy: 'יוסי מזרחי', dairy: true },
     { id: 'beanmachine', label: 'בין משין קפה', status: 'none', canRequest: true },
     { id: 'upnatom', label: 'אפ-אן-אטום', status: 'revoked', notes: 'נמצא בשר בלי חותמת', canRequest: true }],
   myQuestions: [{ id: 1, text: 'מותר לאכול במבה בפסח?', answer: 'לאוכלי קטניות מותר', rabbi: 'הרב דוד לוי' }],
   reports: [{ id: 2, label: 'בין משין קפה', text: 'ראיתי שהגישו קפה עם חלב ליד המבורגר', at: now }],
   questions: [{ id: 3, name: 'דנה פרץ', text: 'כמה זמן מחכים בין בשר לחלב?' }], log: [{ at: now, text: 'משה כהן אישר/ה את בורגר שוט' }] }
 const c = (id, label, critical) => ({ id, label, critical })
-const config = { levels: { kosher: { label: 'כשר', fee: 2500 }, mehadrin: { label: 'כשר למהדרין', fee: 6000 } }, minyan: 10, weddingFee: 5000, divorceFee: 8000,
+const config = { levels: { kosher: { label: 'כשר', fee: 2500 }, mehadrin: { label: 'כשר למהדרין', fee: 6000 } }, caseFee: 500, chametz: 10, meatPrice: 120, meatWait: 30, warnings: 1, weddingFee: 5000, divorceFee: 8000,
   checklist: [c('separation', 'הפרדה בין בשר לחלב', true), c('meat', 'לבשר יש חותמת שחיטה כשרה', true), c('forbidden', 'אין חזיר, שרימפס או מאכל אסור', true), c('shabbat', 'המקום סגור בשבת ובחג', true), c('insects', 'ירקות עלים נבדקו מחרקים'), c('utensils', 'כלים מסומנים וכיורים נפרדים'), c('fire', 'המשגיח מדליק את האש (בישול ישראל)'), c('tithes', 'הופרשו תרומות ומעשרות וחלה')],
   kippot: [{ id: 'black', label: 'קטיפה שחורה', color: '#1b1b22' }, { id: 'white', label: 'לבנה', color: '#f1efe6' }, { id: 'knitted', label: 'סרוגה כחולה', color: '#2f62a8' }, { id: 'breslov', label: 'נ נח נחמ', color: '#e9e4d4' }] }
 window.demoPost = async (event, d) => {
@@ -36,7 +41,8 @@ window.demoPost = async (event, d) => {
 <script>
 const show = (view, id) => postMessage({ type: 'open', view, id, state: structuredClone(state), config })
 const demos = { 'משרד': () => show('office'), 'צוות': () => show('staff'), 'בית כנסת': () => show('synagogue'), 'תעודה': () => show('certificate', 'burgershot'), 'בדיקה': () => show('certificate', 'pizzathis'),
-  'חתונה': () => postMessage({ type: 'consent', consent: { id: 9, kind: 'wedding', partner: 'נועה לוי', rabbi: 'דוד לוי', fee: 5000 } }), 'שבת': () => postMessage({ type: 'banner', title: 'שבת שלום', text: 'השבת נכנסה. משרד הרבנות סגור' }) }
+  'שוחט': () => show('slaughter'), 'מצבה': () => show('grave', 6),
+  'שופר': () => postMessage({ type: 'sound', name: 'shofar' }), 'חתונה': () => postMessage({ type: 'consent', consent: { id: 9, kind: 'wedding', partner: 'נועה לוי', rabbi: 'דוד לוי', fee: 5000 } }), 'שבת': () => postMessage({ type: 'banner', title: 'שבת שלום', text: 'השבת נכנסה. משרד הרבנות סגור' }) }
 for (const [t, f] of Object.entries(demos)) document.getElementById('demo').append(btn(t, f))
 postMessage({ type: 'prompt', text: 'בורגר שוט · יש תעודת כשרות' })
 </script></body></html>

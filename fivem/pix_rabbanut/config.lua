@@ -19,11 +19,15 @@ Config.Office    = { coords = vector3(-544.9, -204.5, 38.2), blip = { sprite = 4
 Config.Synagogue = { coords = vector3(195.2, -933.8, 30.7), radius = 15.0, blip = { sprite = 305, color = 3, name = 'Beit Knesset' } }
 Config.Mikveh    = { coords = vector3(215.8, -920.0, 30.7), blip = { sprite = 389, color = 3, name = 'Mikveh' } }
 
+-- dairy = true: מסעדה חלבית, לא צריכה בשר חתום.
 -- job = העבודה שרשאית לבקש תעודה למסעדה. בלי job: כל אחד יכול.
+Config.Slaughter = { coords = vector3(961.0, -2185.0, 30.5), job = 'shochet', blip = { sprite = 273, color = 1, name = 'Kosher slaughterhouse' } }
+Config.Cemetery  = { coords = vector3(-1682.0, -291.0, 51.8), radius = 60.0, blip = { sprite = 310, color = 4, name = 'Cemetery' } }
+
 Config.Restaurants = {
     { id = 'burgershot',  label = 'בורגר שוט',     coords = vector3(-1193.5, -892.4, 14.0), job = 'burgershot' },
-    { id = 'pizzathis',   label = 'פיצה דיס',      coords = vector3(794.2, -758.0, 26.8),   job = 'pizzathis' },
-    { id = 'beanmachine', label = 'בין משין קפה',  coords = vector3(-628.9, 239.2, 81.9),   job = 'beanmachine' },
+    { id = 'pizzathis',   label = 'פיצה דיס',      coords = vector3(794.2, -758.0, 26.8),   job = 'pizzathis', dairy = true },
+    { id = 'beanmachine', label = 'בין משין קפה',  coords = vector3(-628.9, 239.2, 81.9),   job = 'beanmachine', dairy = true },
     { id = 'upnatom',     label = "אפ-אן-אטום",    coords = vector3(88.9, 285.6, 110.2),    job = nil },
 }
 
@@ -83,3 +87,46 @@ Config.Shabbat = {
     endDay = 7,   endHour = 18,
     blocksMoney = true,          -- בשבת אין תשלומים, תפילין, בדיקות וחתונות
 }
+
+-- ===== קנסות והפרות =====
+Config.MaxFine = 10000
+Config.ShabbatWarnings = 1       -- כמה אזהרות לפני שמכירה בשבת מבטלת את התעודה
+
+-- ===== שוחט ובשר =====
+Config.RequireStampedMeat = true -- מסעדה בשרית בלי בשר חתום לא תקבל תעודה
+Config.Meat = {
+    seconds = 15, batch = 5,     -- משך שחיטה, וכמה נתחים יוצאים
+    stampSeconds = 8,
+    treifChance = 10,            -- אחוז הנתחים שנפסלים בבדיקה
+    carry = 30,                  -- כמה אפשר לסחוב
+    price = 120,                 -- תשלום לשוחט על נתח
+    stockMax = 100, perDay = 25, -- מלאי מרבי במסעדה, וכמה יורד ממנו ביום אמיתי
+}
+
+-- ===== בשר וחלב =====
+Config.MeatWaitMinutes = 30
+-- פריטים של ox_inventory שמזוהים לבד. בלי ox_inventory: exports.pix_rabbanut:Ate(src, 'meat')
+Config.Food = { burger = 'meat', steak = 'meat', pizza = 'dairy', milk = 'dairy', icecream = 'dairy' }
+
+-- ===== חגים =====
+Config.HolidayHeal = 40
+Config.ChametzPieces = 10
+Config.ChametzRadius = 25.0      -- סביב בית הכנסת
+Config.ChametzReward = 1000
+
+-- ===== דוכן תפילין =====
+Config.StandCommand = 'duchan'
+Config.StandProp = 'prop_table_03'
+
+-- ===== בית דין =====
+Config.DayanGrade = 2            -- מהדרגה הזאת אפשר לפסוק
+Config.CaseFee = 500
+Config.MaxClaim = 250000
+
+-- ===== חברה קדישא =====
+Config.MaxGraves = 60
+Config.GraveProp = 'prop_gravestones_01a'
+
+-- ===== חתונה =====
+Config.ChuppahProp = 'prop_gazebo_02'
+Config.RingItem = nil            -- שם פריט טבעת שקיים בשרת, או nil

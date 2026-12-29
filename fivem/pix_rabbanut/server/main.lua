@@ -7,8 +7,10 @@ local consents = {}      -- [id] = { kind, a, b, rabbi, yes = {}, expires }
 local prayer = nil       -- { members = { [src] = true } }
 local shabbat = false
 
-local restaurants = {}
-for _, r in ipairs(Config.Restaurants) do restaurants[r.id] = r end
+local shabbatName = nil   -- 'שבת' או שם החג
+local lastHoliday = nil
+local stateHooks = {}    -- קבצים אחרים מוסיפים כאן מידע למסך
+local restaurants = Restaurants
 
 -- ===== עזרים =====
 local function notify(src, text, kind) TriggerClientEvent('pix_rabbanut:notify', src, text, kind or 'info') end
@@ -60,7 +62,7 @@ local function trim(list, max) while #list > max do table.remove(list, 1) end en
 
 local function moneyBlocked() return shabbat and Config.Shabbat.blocksMoney end
 
-local SHABBAT_MSG = 'שבת היום. נשמח לעזור במוצאי שבת'
+local SHABBAT_MSG = 'היום שבת או חג. נשמח לעזור אחרי צאת הכוכבים'
 local FAR_MSG = 'צריך להיות במקום'
 local STAFF_MSG = 'רק לעובדי רבנות במשמרת'
 local MONEY_MSG = 'אין לך מספיק כסף בחשבון'
@@ -78,7 +80,7 @@ local function publicCert(r)
     return {
         id = r.id, label = r.label, status = c.status, level = c.level, certNo = c.certNo,
         inspector = c.inspector, issuedAt = c.issuedAt, expiresAt = c.expiresAt, notes = c.notes,
-        requestedBy = c.requestedByName,
+        requestedBy = c.requestedByName, dairy = r.dairy,
         valid = c.status == 'approved' or (c.status == 'pending' and c.previous ~= nil and c.previous.expiresAt > os.time()),
     }
 end
@@ -87,6 +89,10 @@ local function syncCerts()
     local out = {}
     for id in pairs(restaurants) do out[id] = publicCert(restaurants[id]).valid end
     GlobalState.pixKosher = out
+end
+
+local function canManage(src, r)
+    return not Bridge.hasMoney or r.job == nil or Bridge.job(src) == r.job
 end
 
 local function marriageOf(id)
@@ -105,23 +111,32 @@ local function notifyStaff(msg)
 end
 
 -- ===== שבת =====
--- דקות מתחילת השבוע, כדי שההשוואה תעבוד גם כשהטווח חוצה יממה
-local function scheduled(now)
-    local s = Config.Shabbat
-    local t = os.date('!*t', now + s.utcOffset * 3600)
-    local cur = (t.wday - 1) * 24 + t.hour
-    local from, to = (s.startDay - 1) * 24 + s.startHour, (s.endDay - 1) * 24 + s.endHour
-    if from <= to then return cur >= from and cur < to end
-    return cur >= from or cur < to
+local function restName()
+    if db.shabbatMode == 'off' then return nil end
+    if db.shabbatMode == 'on' then return 'שבת' end
+    if not Config.Shabbat.auto then return nil end
+    if Calendar.isShabbat(os.time()) then return 'שבת' end
+    local h = Calendar.yomTov(os.time())
+    return h and h.name
 end
 
 local function refreshShabbat(silent)
-    local new = db.shabbatMode == 'on'
-        or (db.shabbatMode == 'auto' and Config.Shabbat.auto and scheduled(os.time()))
-    if new == shabbat then return end
-    shabbat = new
-    GlobalState.pixShabbat = new
-    if not silent then TriggerClientEvent('pix_rabbanut:shabbat', -1, new) end
+    local name, before = restName(), shabbatName
+    if name ~= before then
+        shabbat, shabbatName = name ~= nil, name
+        GlobalState.pixShabbat = shabbat
+        if not silent then TriggerClientEvent('pix_rabbanut:shabbat', -1, shabbat, name or before) end
+    end
+    local holiday = Calendar.current()
+    local id = holiday and holiday.id
+    if id ~= lastHoliday then
+        lastHoliday = id
+        GlobalState.pixHoliday = id or false
+        -- ביום טוב כבר הוצגה הודעת כניסת החג
+        if holiday and not silent and not shabbat then
+            TriggerClientEvent('pix_rabbanut:banner', -1, holiday.name, 'בבית הכנסת מחכה פעילות לחג')
+        end
+    end
 end
 
 -- ===== מידע למסך =====
@@ -130,13 +145,12 @@ function actions.state(src)
     local staff, chief = role(src)
     local work = working(src)
     local out = {
-        ok = true, staff = staff, chief = chief, duty = work, shabbat = shabbat, money = Bridge.hasMoney,
+        ok = true, staff = staff, chief = chief, duty = work, shabbat = shabbat, shabbatName = shabbatName, minyan = Rab.minyan(), money = Bridge.hasMoney,
         name = Bridge.charName(src), kippah = wearing[src], restaurants = {}, myQuestions = {}, now = os.time(),
     }
-    local job = Bridge.job(src)
-    for _, r in ipairs(Config.Restaurants) do
+    for _, r in ipairs(RestaurantList) do
         local c = publicCert(r)
-        c.canRequest = not Bridge.hasMoney or r.job == nil or r.job == job
+        c.canRequest = canManage(src, r)
         out.restaurants[#out.restaurants + 1] = c
     end
     for _, q in ipairs(db.questions) do
@@ -145,7 +159,7 @@ function actions.state(src)
         end
     end
     local m = marriageOf(me)
-    if m then out.spouse = m.a == me and m.bName or m.aName; out.marriedAt = m.at end
+    if m then out.spouse = m.a == me and m.bName or m.aName; out.ketubah = { a = m.aName, b = m.bName, rabbi = m.rabbi, at = m.at } end
     if work then
         out.reports, out.questions = {}, {}
         for _, r in ipairs(db.reports) do
@@ -156,6 +170,7 @@ function actions.state(src)
         end
         out.marriages = #db.marriages
     end
+    for _, hook in ipairs(stateHooks) do hook(src, me, out, work, chief) end
     if work and chief then
         out.treasury, out.log, out.shabbatMode = db.treasury, db.log, db.shabbatMode
     end
@@ -172,9 +187,12 @@ end
 function actions.request(src, d)
     local r, level = restaurants[d.id], Config.Levels[d.level]
     if not r or not level then return { err = 'בקשה לא תקינה' } end
-    if not near(src, Config.Office.coords, REACH) then return { err = 'את הבקשה מגישים במשרד הרבנות' } end
+    if not near(src, Places.office, REACH) then return { err = 'את הבקשה מגישים במשרד הרבנות' } end
     if moneyBlocked() then return { err = SHABBAT_MSG } end
-    if Bridge.hasMoney and r.job and Bridge.job(src) ~= r.job then return { err = 'רק עובדי המסעדה יכולים לבקש תעודה' } end
+    if not canManage(src, r) then return { err = 'רק עובדי המסעדה יכולים לבקש תעודה' } end
+    for _, f in ipairs(db.fines) do
+        if f.restaurant == r.id then return { err = 'קודם צריך לשלם את הקנס הפתוח' } end
+    end
     local old = certificate(r.id)
     if old.status == 'pending' then return { err = 'כבר יש בקשה שממתינה למשגיח' } end
     if not Bridge.charge(src, level.fee) then return { err = MONEY_MSG } end
@@ -213,6 +231,7 @@ function actions.inspect(src, d)
     local result = { inspector = name, issuedAt = os.time(), requestedBy = c.requestedBy, requestedByName = c.requestedByName }
     if d.approve == true then
         if not critical then return { err = 'סעיף חובה לא עבר. אי אפשר לאשר' } end
+        if Rab.needsMeat(r) then return { err = 'אין במסעדה בשר חתום. שוחט צריך לספק לה בשר' } end
         -- ביקשו מהדרין אבל לא הכול עבר: מקבלים כשרות רגילה
         result.level = (c.level == 'mehadrin' and all) and 'mehadrin' or 'kosher'
         result.status, result.certNo = 'approved', Store.nextId()
@@ -223,6 +242,7 @@ function actions.inspect(src, d)
         result.notes = notes or (#failed > 0 and 'לא עבר: ' .. table.concat(failed, ', ')) or 'הבקשה נדחתה'
     end
     db.restaurants[r.id] = result
+    if d.approve == true then db.warnings[r.id] = nil end
 
     -- משולם רק על בקשה ששילמו עליה, ורק אם יש בקופה
     if Bridge.hasMoney and db.treasury >= Config.InspectionPay and Bridge.pay(src, Config.InspectionPay) then
@@ -296,14 +316,13 @@ function actions.answer(src, d)
     if not body then return { err = 'צריך לכתוב תשובה' } end
     q.answer, q.rabbi = body, Bridge.charName(src)
     commit()
-    for _, p in ipairs(GetPlayers()) do
-        if Bridge.id(tonumber(p)) == q.by then notify(tonumber(p), 'הרב ענה לך: ' .. body, 'success') end
-    end
+    local asker = Rab.online(q.by)
+    if asker then notify(asker, 'הרב ענה לך: ' .. body, 'success') end
     return { ok = true, msg = 'התשובה נשלחה' }
 end
 
 -- ===== בית כנסת =====
-local function atSynagogue(src) return near(src, Config.Synagogue.coords, REACH) end
+local function atSynagogue(src) return near(src, Places.synagogue, REACH) end
 
 local function needsKippah(src)
     return Config.RequireKippah and not wearing[src]
@@ -327,16 +346,16 @@ end
 local function finishPrayer()
     local present, count = {}, 0
     for src in pairs(prayer.members) do
-        if near(src, Config.Synagogue.coords, Config.Synagogue.radius) then
+        if near(src, Places.synagogue, Config.Synagogue.radius) then
             present[src] = true
             count = count + 1
         end
     end
     prayer = nil
-    local minyan = count >= Config.MinyanSize
+    local minyan = count >= Rab.minyan()
     for src in pairs(present) do
         TriggerClientEvent('pix_rabbanut:heal', src, minyan and Config.MinyanHeal or Config.PrayerHeal)
-        notify(src, minyan and ('התפללתם במניין! %d מתפללים'):format(count) or ('סיימת להתפלל. למניין חסרים %d'):format(Config.MinyanSize - count), 'success')
+        notify(src, minyan and ('התפללתם במניין! %d מתפללים'):format(count) or ('סיימת להתפלל. למניין חסרים %d'):format(Rab.minyan() - count), 'success')
         TriggerEvent('pix_rabbanut:prayed', src, minyan) -- לסקריפטים אחרים, למשל הורדת סטרס
     end
 end
@@ -361,7 +380,7 @@ end
 
 function actions.tefillin(src)
     if not atSynagogue(src) then return { err = FAR_MSG } end
-    if shabbat then return { err = 'בשבת לא מניחים תפילין' } end
+    if shabbat then return { err = 'בשבת ובחג לא מניחים תפילין' } end
     if needsKippah(src) then return { err = 'קודם קח כיפה מהעמדה' } end
     if cooldown('tefillin', Bridge.id(src), Config.PrayerCooldown) then return { err = 'כבר הנחת תפילין' } end
     TriggerClientEvent('pix_rabbanut:scene', src, 'tefillin', Config.TefillinSeconds)
@@ -371,7 +390,7 @@ end
 function actions.donate(src, d)
     if not Bridge.hasMoney then return { err = 'אין מערכת כסף בשרת' } end
     if not atSynagogue(src) then return { err = FAR_MSG } end
-    if moneyBlocked() then return { err = 'בשבת לא נוגעים בכסף' } end
+    if moneyBlocked() then return { err = 'בשבת ובחג לא נוגעים בכסף' } end
     local amount = int(d.amount)
     if not amount or amount < 1 or amount > Config.MaxDonation then return { err = 'סכום לא תקין' } end
     if not Bridge.charge(src, amount) then return { err = MONEY_MSG } end
@@ -381,7 +400,7 @@ function actions.donate(src, d)
 end
 
 function actions.mikveh(src)
-    if not near(src, Config.Mikveh.coords, REACH) then return { err = FAR_MSG } end
+    if not near(src, Places.mikveh, REACH) then return { err = FAR_MSG } end
     if moneyBlocked() then return { err = SHABBAT_MSG } end
     local key = 'mikveh:' .. Bridge.id(src)
     if (cooldowns[key] or 0) > os.time() then return { err = 'טבלת לא מזמן' } end
@@ -400,7 +419,7 @@ local function coupleError(kind, rabbi, a, b)
     local ia, ib = Bridge.id(a), Bridge.id(b)
     if not ia or not ib then return 'אחד השחקנים לא מחובר' end
     for _, s in ipairs({ rabbi, a, b }) do
-        if not near(s, Config.Synagogue.coords, Config.Synagogue.radius) then return 'כולם צריכים להיות בבית הכנסת' end
+        if not near(s, Places.synagogue, Config.Synagogue.radius) then return 'כולם צריכים להיות בבית הכנסת' end
     end
     local ma, mb = marriageOf(ia), marriageOf(ib)
     if kind == 'wedding' and (ma or mb) then return 'אחד מהם כבר נשוי' end
@@ -456,6 +475,12 @@ function actions.consent(src, d)
         db.marriages[#db.marriages + 1] = { a = Bridge.id(c.a), b = Bridge.id(c.b), aName = an, bName = bn, rabbi = Bridge.charName(c.rabbi), at = os.time() }
         commit(('נישואין: %s ו%s'):format(an, bn))
         TriggerClientEvent('pix_rabbanut:notify', -1, ('מזל טוב! %s ו%s התחתנו'):format(an, bn), 'success')
+        for _, p in ipairs(GetPlayers()) do
+            if near(tonumber(p), Places.synagogue, Config.Synagogue.radius * 2) then
+                TriggerClientEvent('pix_rabbanut:wedding', tonumber(p), { a = c.a, b = c.b, aName = an, bName = bn })
+            end
+        end
+        if Config.RingItem then for _, p in ipairs({ c.a, c.b }) do Bridge.giveItem(p, Config.RingItem) end end
         return finish('הנישואין נרשמו ברבנות', 'success')
     end
     local _, i = marriageOf(Bridge.id(c.a))
@@ -468,7 +493,7 @@ end
 function actions.withdraw(src, d)
     local _, chief = role(src)
     if not chief or not working(src) then return { err = 'רק לרב הראשי, במשמרת' } end
-    if moneyBlocked() then return { err = 'בשבת לא נוגעים בכסף' } end
+    if moneyBlocked() then return { err = 'בשבת ובחג לא נוגעים בכסף' } end
     local amount = int(d.amount)
     if not amount or amount < 1 or amount > db.treasury then return { err = 'סכום לא תקין' } end
     if not Bridge.pay(src, amount) then return { err = 'ההעברה נכשלה' } end
@@ -485,6 +510,23 @@ function actions.shabbat(src, d)
     commit()
     refreshShabbat()
     return { ok = true, msg = 'מצב שבת עודכן' }
+end
+
+-- ===== פונקציות משותפות לשאר הקבצים =====
+Rab = {
+    actions = actions, near = near, role = role, working = working, int = int, text = text, find = find, trim = trim,
+    cooldown = cooldown, notify = notify, notifyStaff = notifyStaff, commit = commit, certificate = certificate,
+    syncCerts = syncCerts, canManage = canManage, needsKippah = needsKippah, atSynagogue = atSynagogue,
+    moneyBlocked = moneyBlocked, refreshShabbat = refreshShabbat, REACH = REACH,
+    msg = { rest = SHABBAT_MSG, far = FAR_MSG, staff = STAFF_MSG, money = MONEY_MSG },
+}
+function Rab.rest() return shabbat, shabbatName end
+function Rab.onState(f) stateHooks[#stateHooks + 1] = f end
+function Rab.minyan() return db.settings.minyan or Config.MinyanSize end
+function Rab.online(id)
+    for _, p in ipairs(GetPlayers()) do
+        if Bridge.id(tonumber(p)) == id then return tonumber(p) end
+    end
 end
 
 -- ===== רשת =====
@@ -538,7 +580,7 @@ end)
 GlobalState.pixShabbat = false
 refreshShabbat(true)
 syncCerts()
-print(('[pix_rabbanut] framework: %s, restaurants: %d'):format(Bridge.name, #Config.Restaurants))
+print(('[pix_rabbanut] framework: %s, restaurants: %d'):format(Bridge.name, #RestaurantList))
 if GetConvar('onesync', 'off') == 'off' then
     print('^1[pix_rabbanut] OneSync is off. Distance checks need it: add "set onesync on" to your startup.^7')
 end

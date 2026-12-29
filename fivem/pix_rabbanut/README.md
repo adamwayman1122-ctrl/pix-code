@@ -6,11 +6,16 @@
 
 | מקום | מה עושים |
 |---|---|
-| משרד הרבנות | בקשת תעודת כשרות (כשר / למהדרין), שאלה לרב, מצב משפחתי |
-| מסעדות | צפייה בתעודה, דיווח בעילום שם, בדיקת משגיח וביטול תעודה |
-| בית הכנסת | לקיחת כיפה, תפילה במניין, תפילין, צדקה, חתונות וגט |
+| משרד הרבנות | תעודות כשרות, תשלום קנסות, שאלה לרב, כתובה, תביעה בבית דין, תזכורות בשר וחלב |
+| מסעדות | צפייה בתעודה, דיווח בעילום שם; משגיח: בדיקה, קנס, אזהרת שבת וביטול; שוחט: אספקת בשר |
+| בית הכנסת | כיפה, תפילה במניין, תפילין, צדקה, חתונות, עלייה לתורה, בר מצווה ופעילויות חג |
 | מקווה | טבילה בתשלום: מרפאת ומנקה את הדמות |
-| טאבלט `/rabbanut` | בקשות, תעודות, דיווחים, שאלות, חתונות; לרב ראשי גם קופה, יומן ומצב שבת |
+| בית המטבחיים | עבודת שוחט: שחיטה, בדיקה והחתמה |
+| בית העלמין | לוויות, מצבות וקדיש |
+| רחוב | `/duchan` פותח דוכן תפילין שצובר נקודות |
+| טאבלט `/rabbanut` | כל הטיפול של הצוות; לרב ראשי גם קופה, יומן, ניהול מיקומים, חגים ומצב שבת |
+
+חגים לפי הלוח העברי, או בבחירה ידנית של הרב הראשי: נרות בחנוכה, משלוח מנות בפורים, בדיקת חמץ בערב פסח ושופר בראש השנה. בימי חג שאסורים במלאכה חלים אותם כללים כמו בשבת.
 
 שבת נכנסת ויוצאת לפי שעון אמיתי. בזמן שבת אין תשלומים, בדיקות, תפילין וחתונות.
 
@@ -22,30 +27,50 @@
 4. ב-standalone, במקום עבודה:
    ```
    add_ace group.rabbi rabbanut.rabbi allow
+   add_ace group.shochet rabbanut.shochet allow
    add_ace group.chiefrabbi rabbanut.chief allow
    add_principal identifier.license:XXXX group.chiefrabbi
    ```
    ב-standalone אין כסף, אז הכול חינם וקופת הצדקה מוסתרת.
 
+5. לוגים לדיסקורד (לא חובה), ב-`server.cfg` לפני ה-`ensure`. חשוב `set` ולא `setr`:
+   ```
+   set rabbanut_webhook "https://discord.com/api/webhooks/..."
+   ```
+
+## שדרוג מגרסה 1
+
+להחליף את התיקייה ולהוסיף את העבודה `shochet` מתיקיית `install`. הנתונים נשמרים. שימו לב: מסעדה בשרית צריכה עכשיו בשר חתום כדי לקבל תעודה. לביטול: `Config.RequireStampedMeat = false`.
+
 ## חובה להתאים ב-`config.lua`
 
-- **מיקומים**: ברירות המחדל לא נבדקו בתוך המשחק. עומדים במקום, מריצים `/rabbapos` ומעתיקים.
+- **מיקומים**: ברירות המחדל לא נבדקו בתוך המשחק. עומדים במקום, נכנסים בטאבלט ל"ניהול" ולוחצים על המקום. אפשר גם להעתיק מ-`/rabbapos` לקובץ. שינוי מהטאבלט גובר על הקובץ.
 - **כיפות**: ב-GTA אין כיפה. צריך חבילת בגדים עם כיפה, ולעדכן ב-`Config.Kippot` את מספרי הכובע. עד אז יופיע כובע אחר.
 - **מסעדות**: שם העבודה (`job`) של כל מסעדה בשרת שלך.
 - **מניין**: `Config.MinyanSize` הוא 10. בשרת קטן כדאי להוריד.
-- **שעון**: `utcOffset` הוא 2 לחורף ו-3 לקיץ.
+- **שעון**: `utcOffset` הוא 2 לחורף ו-3 לקיץ. גם המניין וגם השעון ניתנים לשינוי מהטאבלט.
+- **עצמים**: המצבה, הדוכן והחופה הם דגמים קיימים של GTA (`GraveProp`, `StandProp`, `ChuppahProp`). אם דגם לא קיים בגרסה שלכם, פשוט לא יופיע כלום.
 
 ## חיבור לסקריפטים אחרים (צד שרת)
 
 ```lua
 local kosher, level = exports.pix_rabbanut:IsKosher('burgershot') -- true, 'mehadrin'
-local shabbat = exports.pix_rabbanut:IsShabbat()                  -- למשל כדי לסגור חנות
+local shabbat = exports.pix_rabbanut:IsShabbat()                  -- נכון גם ביום טוב. למשל כדי לסגור חנות
 local spouseId, spouseName = exports.pix_rabbanut:GetSpouse(source)
+
+exports.pix_rabbanut:ReportSale('burgershot')           -- בכל מכירה: בשבת נרשמת הפרה לבד
+exports.pix_rabbanut:UseMeat('burgershot', 1)           -- מוריד נתח מהמלאי, false אם אין
+exports.pix_rabbanut:GetMeatStock('burgershot')
+exports.pix_rabbanut:Ate(source, 'meat')                -- או 'dairy'. false אם צריך עוד להמתין
 
 AddEventHandler('pix_rabbanut:prayed', function(src, minyan) end) -- למשל הורדת סטרס
 ```
 
-בצד הלקוח: `GlobalState.pixShabbat`, `GlobalState.pixKosher['burgershot']`.
+עם `ox_inventory` זיהוי האוכל אוטומטי לפי `Config.Food`. בלעדיו סקריפט האוכל צריך לקרוא ל-`Ate`.
+
+מזהה מסעדה שנוספה מהמשחק (`r12` וכדומה) נמצא ב-`GlobalState.pixPlaces.restaurants`.
+
+בצד הלקוח: `GlobalState.pixShabbat`, `GlobalState.pixHoliday`, `GlobalState.pixKosher['burgershot']`.
 
 ## בדיקות
 

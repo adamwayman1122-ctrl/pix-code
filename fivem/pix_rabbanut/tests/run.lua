@@ -10,7 +10,7 @@ local function encode(v) -- העתקה עמוקה במקום JSON, כדי שהט
     for k, x in pairs(v) do o[k] = encode(x) end
     return o
 end
-json = { encode = encode, decode = encode }
+json = { encode = function(v) return type(v) == 'string' and '"' .. v .. '"' or encode(v) end, decode = encode }
 vector3 = function(x, y, z) return { x = x, y = y, z = z } end
 GetResourceState = function(n) return n == 'qb-core' and 'started' or 'missing' end
 GetResourceKvpString = function(k) return kvp[k] end
@@ -19,14 +19,20 @@ GetPlayerPed = function(s) return players[s] and s or 0 end
 GetEntityCoords = function(s) return players[s].pos end
 GetEntityModel = function(s) return players[s].model end
 GetHashKey = function(s) return s end
+GetEntityHeading = function() return 0 end
+PerformHttpRequest = function(url, cb, _, body) sent.http = body; cb(204) end
 GetPlayerName = function(s) return 'p' .. s end
 GetPlayers = function() local o = {} for s in pairs(players) do o[#o + 1] = tostring(s) end return o end
 GetGameTimer = function() return clock * 1000 end
-GetConvar = function() return 'on' end
+local webhook = ''
+GetConvar = function(n) return n == 'rabbanut_webhook' and webhook or 'on' end
 SetTimeout = function(_, f) timers[#timers + 1] = f end
 CreateThread, TriggerEvent, Wait = noop, noop, noop
 GlobalState = {}
-RegisterNetEvent = function(n, f) net[n] = f end
+RegisterNetEvent = function(n, f)
+    local old = net[n]
+    net[n] = old and function(...) old(...) f(...) end or f
+end
 AddEventHandler = RegisterNetEvent
 TriggerClientEvent = function(n, s, ...) sent[#sent + 1] = { n, s, ... } end
 local exported = {}
@@ -45,7 +51,9 @@ local function bank(s) return players[s].qb.PlayerData.money.bank end
 local function at(s, c) players[s].pos = c end
 local function boot()
     net, timers = {}, {}
-    for _, f in ipairs({ 'config.lua', 'server/bridge.lua', 'server/store.lua', 'server/main.lua' }) do dofile(f) end
+    math.randomseed(1)
+    for _, f in ipairs({ 'config.lua', 'server/bridge.lua', 'server/store.lua', 'server/places.lua', 'server/calendar.lua', 'server/main.lua',
+        'server/food.lua', 'server/holidays.lua', 'server/community.lua', 'server/court.lua', 'server/admin.lua', 'server/discord.lua' }) do dofile(f) end
 end
 local function call(s, name, data)
     clock = clock + 4 -- מעבר לחלון הגבלת הקצב
@@ -85,6 +93,8 @@ ok(call(2, 'duty'))
 no(inspect(4, ALL, true), 'civilian')
 at(2, vector3(0, 0, 0)); no(inspect(2, ALL, true), 'inspector far away'); at(2, shop.coords)
 no(inspect(2, {}, true), 'critical items failed')
+no(inspect(2, CRIT, true), 'no stamped meat')
+Store.db.stock[shop.id] = { n = 50, at = clock }; Store.db.stock.upnatom = { n = 50, at = clock }
 ok(inspect(2, CRIT, true))
 assert(exported.IsKosher(shop.id) == true and select(2, exported.IsKosher(shop.id)) == 'kosher', 'mehadrin must downgrade')
 assert(bank(2) == 750 and Store.db.treasury == 5250)
@@ -98,7 +108,7 @@ ok(inspect(2, ALL, true))
 assert(select(2, exported.IsKosher(shop.id)) == 'mehadrin')
 
 -- משגיח לא בודק את עצמו
-Config.Restaurants[4].coords = shop.coords
+Restaurants.upnatom.coords = shop.coords
 at(3, Config.Office.coords); ok(call(3, 'duty')); players[3].qb.PlayerData.money.bank = 9000
 ok(call(3, 'request', { id = 'upnatom', level = 'kosher' }))
 at(3, shop.coords)
@@ -131,7 +141,7 @@ at(4, Config.Office.coords); no(call(4, 'kippah', { id = 'black' }), 'not at syn
 at(4, Config.Synagogue.coords)
 no(call(4, 'pray'), 'needs a kippah')
 ok(call(4, 'kippah', { id = 'black' })); assert(call(4, 'state').kippah == 'black')
-Config.MinyanSize = 2
+Store.db.settings.minyan = 2
 at(1, Config.Synagogue.coords); players[1].model = 'mp_f_freemode_01'
 ok(call(4, 'pray')); ok(call(1, 'pray')); assert(#timers == 1, 'one shared prayer')
 sent = {}; runTimers()
@@ -191,4 +201,117 @@ assert(sent[#sent][4].err, 'rate limited')
 local n = #sent
 net['pix_rabbanut:action'](1, 'nope', {}); net['pix_rabbanut:action']('x', {}, 5)
 assert(#sent == n, 'unknown events ignored')
+
+-- ===== גרסה 2 =====
+clock = 1767600000 -- 5.1.2026, יום שני, 10:00 בישראל
+boot(); sent = {}
+for _, s in ipairs({ 2, 3 }) do ok(call(s, 'duty')) end
+for _, s in ipairs({ 1, 2, 3, 4 }) do at(s, Config.Office.coords); players[s].qb.PlayerData.money.bank = 50000; players[s].model = 'mp_m_freemode_01' end
+
+-- שוחט
+join(5, 'shochet', 0, 0)
+no(call(5, 'slaughter'), 'not at slaughterhouse'); no(call(4, 'slaughter'), 'not a shochet')
+at(5, Config.Slaughter.coords)
+no(call(5, 'stamp'), 'nothing to stamp')
+ok(call(5, 'slaughter')); no(call(5, 'slaughter'), 'one job at a time'); runTimers()
+assert(Store.db.meat.C5.raw == 5)
+ok(call(5, 'slaughter')); at(5, vector3(0, 0, 0)); runTimers(); assert(Store.db.meat.C5.raw == 5, 'walked away, no meat')
+at(5, Config.Slaughter.coords); Config.Meat.treifChance = 0; ok(call(5, 'stamp')); runTimers()
+assert(Store.db.meat.C5.stamped == 5 and Store.db.meat.C5.raw == 0)
+at(5, Config.Restaurants[2].coords); no(call(5, 'sellMeat', { id = 'pizzathis' }), 'dairy place')
+at(5, shop.coords); local had = exported.GetMeatStock(shop.id)
+ok(call(5, 'sellMeat', { id = shop.id })); assert(bank(5) == 600 and exported.GetMeatStock(shop.id) == had + 5)
+no(call(5, 'sellMeat', { id = shop.id }), 'sold already')
+assert(exported.UseMeat(shop.id, 1) and not exported.UseMeat(shop.id, 1e6) and not exported.UseMeat('x', 1))
+
+-- קנסות
+at(1, Config.Office.coords); at(2, shop.coords)
+no(call(2, 'fine', { id = shop.id, amount = 1e7, reason = 'x' }), 'huge fine'); no(call(4, 'fine', { id = shop.id, amount = 5, reason = 'x' }), 'civilian')
+ok(call(2, 'fine', { id = shop.id, amount = 1000, reason = 'מטבח מלוכלך' }))
+no(call(2, 'fine', { id = shop.id, amount = 1000, reason = 'שוב' }), 'fine cooldown')
+no(call(1, 'request', { id = shop.id, level = 'kosher' }), 'unpaid fine')
+ok(call(1, 'payFine', { id = call(1, 'state').fines[1].id })); assert(bank(1) == 49000)
+assert(#call(4, 'state').fines == 0)
+
+-- הפרות שבת
+ok(call(1, 'request', { id = shop.id, level = 'kosher' })); ok(inspect(2, ALL, true))
+no(call(2, 'violation', { id = shop.id }), 'not shabbat'); assert(exported.ReportSale(shop.id) == nil)
+ok(call(3, 'shabbat', { mode = 'on' }))
+assert(exported.ReportSale(shop.id) == 'warning'); assert(exported.ReportSale(shop.id) == nil, 'once per shabbat')
+clock = clock + 7 * 86400
+assert(exported.ReportSale(shop.id) == 'revoked' and exported.IsKosher(shop.id) == false)
+ok(call(3, 'shabbat', { mode = 'auto' }))
+
+-- בשר וחלב
+assert(exported.Ate(4, 'meat') and exported.Ate(4, 'dairy'), 'not observant')
+ok(call(4, 'observant')); exported.Ate(4, 'meat'); assert(exported.Ate(4, 'dairy') == false)
+clock = clock + 1801; assert(exported.Ate(4, 'dairy'))
+net['ox_inventory:usedItem'](4, 'burger'); assert(exported.Ate(4, 'dairy') == false)
+
+-- חגים
+for _, s in ipairs({ 1, 2, 3, 4 }) do at(s, Config.Synagogue.coords); call(s, 'kippah', { id = 'black' }) end
+no(call(4, 'candle'), 'not hanukkah'); no(call(4, 'holiday', { mode = 'purim' }), 'only chief'); no(call(3, 'holiday', { mode = 'zzz' }), 'bad holiday')
+ok(call(3, 'holiday', { mode = 'hanukkah' })); ok(call(4, 'candle')); no(call(4, 'candle'), 'one candle a day')
+clock = clock + 86400; ok(call(4, 'candle'), 'next day')
+ok(call(3, 'holiday', { mode = 'purim' })); no(call(4, 'mishloach', { target = 4 }), 'to self'); no(call(4, 'mishloach', { target = 99 }), 'missing')
+ok(call(4, 'mishloach', { target = 1 })); no(call(4, 'mishloach', { target = 1 }), 'once a day')
+ok(call(3, 'holiday', { mode = 'chametz' })); ok(call(4, 'chametz'))
+local spots for i = #sent, 1, -1 do if sent[i][1] == 'pix_rabbanut:hunt' then spots = sent[i][3] break end end
+spots = encode(spots); local b4 = bank(4)
+at(4, vector3(0, 0, 0)); no(call(4, 'foundChametz', { i = 1 }), 'far from chametz')
+for i, s in ipairs(spots) do at(4, vector3(s.x, s.y, 0)); ok(call(4, 'foundChametz', { i = i })); no(call(4, 'foundChametz', { i = i }), 'same spot twice') end
+assert(bank(4) == b4 + Config.ChametzReward); at(4, Config.Synagogue.coords); no(call(4, 'chametz'), 'reward once a day')
+ok(call(3, 'holiday', { mode = 'rosh' })); no(call(4, 'shofar'), 'civilian shofar'); ok(call(2, 'shofar'))
+ok(call(3, 'holiday', { mode = 'auto' }))
+
+-- קהילה
+at(2, Config.Synagogue.coords)
+ok(call(2, 'aliyah', { target = 4, bar = true })); no(call(2, 'aliyah', { target = 4 }), 'one aliyah a day')
+clock = clock + 86400; no(call(2, 'aliyah', { target = 4, bar = true }), 'one bar mitzvah')
+ok(call(1, 'stand')); no(call(1, 'useStand', { owner = 1 }), 'own stand'); ok(call(4, 'useStand', { owner = 1 })); no(call(4, 'useStand', { owner = 1 }), 'once a day')
+assert(call(1, 'state').points == 1); source = 1; net['playerDropped'](); no(call(4, 'useStand', { owner = 1 }), 'stand closed')
+no(call(2, 'bury', { name = 'פלוני' }), 'not in cemetery'); at(2, Config.Cemetery.coords)
+ok(call(2, 'bury', { name = 'פלוני', text = 'נוח על משכבך' })); no(call(2, 'bury', { name = 'אלמוני' }), 'too close')
+local g = Store.db.graves[1].id; at(4, Config.Cemetery.coords); ok(call(4, 'kaddish', { id = g })); no(call(4, 'kaddish', { id = g }), 'kaddish once')
+no(call(2, 'removeGrave', { id = g }), 'only chief')
+
+-- בית דין
+at(4, Config.Office.coords); at(1, Config.Office.coords)
+no(call(4, 'fileCase', { target = 4, text = 'x', amount = 1 }), 'sue self'); no(call(4, 'fileCase', { target = 1, text = 'x', amount = 1e8 }), 'too much')
+ok(call(4, 'fileCase', { target = 1, text = 'לא החזיר חוב', amount = 5000 })); no(call(4, 'fileCase', { target = 1, text = 'עוד', amount = 1 }), 'one open case')
+local case = call(4, 'state').myCases[1].id
+no(call(2, 'rule', { id = case, text = 'א' }), 'grade too low'); no(call(3, 'rule', { id = case, text = 'א' }), 'no hearing yet')
+ok(call(3, 'schedule', { id = case, when = 'מחר' })); no(call(3, 'rule', { id = case, text = 'א', award = 6000 }), 'above claim')
+ok(call(3, 'rule', { id = case, text = 'ישלם', award = 4000 })); no(call(4, 'collectCase', { id = case }), 'not paid yet')
+local b1, b4b = bank(1), bank(4); no(call(4, 'payCase', { id = case }), 'wrong payer')
+ok(call(1, 'payCase', { id = case })); no(call(1, 'payCase', { id = case }), 'double pay')
+ok(call(4, 'collectCase', { id = case })); no(call(4, 'collectCase', { id = case }), 'double collect')
+assert(bank(1) == b1 - 4000 and bank(4) == b4b + 4000)
+
+-- ניהול
+at(3, vector3(10, 20, 30)); no(call(2, 'movePlace', { key = 'office' }), 'only chief'); no(call(3, 'movePlace', { key = 'nope' }), 'bad key')
+ok(call(3, 'movePlace', { key = 'office' })); ok(call(3, 'addRestaurant', { label = 'שווארמה', job = '' }))
+ok(call(3, 'removeRestaurant', { id = 'beanmachine' })); no(call(3, 'settings', { minyan = 0, utcOffset = 2 }), 'zero minyan')
+boot()
+assert(Places.office.x == 10 and not Restaurants.beanmachine and #RestaurantList == 4 and RestaurantList[4].coords.y == 20, 'places survive restart')
+assert(exported.IsKosher(RestaurantList[4].id) == false)
+
+-- דיסקורד
+webhook = 'https://example.invalid/hook'; ok(call(3, 'duty')); ok(call(3, 'withdraw', { amount = 1 }))
+assert(sent.http and sent.http:find('"parse":%[%]'), 'webhook body')
+
+-- יום טוב: ראש השנה תשפ"ז, 12-13.9.2026
+local function restAt(t) clock = t; boot(); return select(2, Rab.rest()) end
+assert(restAt(1789311600) == 'ראש השנה') -- ראשון 13.9.2026 בצהריים
+assert(restAt(1789398000) == nil)        -- שני
 print('rabbanut OK')
+
+-- DUMP_CALENDAR = יום התחלה: מחזיר 40 שנה של תאריכים, להשוואה מול לוח חיצוני
+if DUMP_CALENDAR then
+    local out = {}
+    for rd = DUMP_CALENDAR, DUMP_CALENDAR + 14609 do
+        local y, m, d = Calendar.hebrew(rd)
+        out[#out + 1] = y .. '|' .. m .. '|' .. d
+    end
+    return table.concat(out, '\n')
+end

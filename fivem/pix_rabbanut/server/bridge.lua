@@ -78,3 +78,17 @@ function Bridge.pay(src, amount)
     end
     return p.Functions.AddMoney(Config.Account, amount, 'rabbanut') ~= false
 end
+
+function Bridge.isShochet(src)
+    if fw == 'standalone' then return IsPlayerAceAllowed(src, 'rabbanut.shochet') end
+    return Bridge.job(src) == Config.Slaughter.job
+end
+
+function Bridge.giveItem(src, item)
+    if started('ox_inventory') then return exports.ox_inventory:AddItem(src, item, 1) end
+    local p = player(src)
+    if not p then return false end
+    if fw == 'esx' then return p.addInventoryItem(item, 1) end
+    if p.Functions.AddItem then return p.Functions.AddItem(item, 1) end
+    return false
+end

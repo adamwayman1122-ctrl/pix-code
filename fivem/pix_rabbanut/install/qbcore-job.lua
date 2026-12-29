@@ -8,3 +8,7 @@ rabbanut = {
         ['3'] = { name = 'רב ראשי', isboss = true, payment = 150 },
     },
 },
+shochet = {
+    label = 'שוחט', defaultDuty = true, offDutyPay = false,
+    grades = { ['0'] = { name = 'שוחט', payment = 50 } },
+},
