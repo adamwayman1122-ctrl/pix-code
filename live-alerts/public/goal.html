@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PIX Alerts – יעד</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: "Segoe UI", Rubik, Arial, sans-serif; color: #fff; --accent: #ff2e63; padding: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 16px; font-size: 24px; font-weight: 800; margin-bottom: 8px; -webkit-text-stroke: 4px #14101c; paint-order: stroke fill; }
+  .bar { height: 30px; border-radius: 15px; background: rgba(20,16,28,.8); border: 3px solid #14101c; overflow: hidden; }
+  #fill { height: 100%; width: 0; border-radius: 12px; background: var(--accent); transition: width .8s ease-out; }
+</style>
+</head>
+<body>
+<div class="row"><span id="title"></span><bdi id="value" dir="ltr"></bdi></div>
+<div class="bar"><div id="fill"></div></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const events = new EventSource('/events');
+  events.addEventListener('config', (e) => document.body.style.setProperty('--accent', JSON.parse(e.data).accent));
+  events.addEventListener('stats', (e) => {
+    const { goal } = JSON.parse(e.data);
+    $('title').textContent = goal.title;
+    $('value').textContent = `${goal.value.toLocaleString('en-US')} / ${goal.target.toLocaleString('en-US')}`;
+    $('fill').style.width = `${Math.min(100, (goal.value / goal.target) * 100)}%`;
+  });
+</script>
+</body>
+</html>

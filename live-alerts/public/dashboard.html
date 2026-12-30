@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIX Alerts</title>
+<style>
+  :root { --bg: #15131b; --panel: #1f1c28; --line: #37323f; --fg: #f3f0f7; --mute: #aaa3b5; --accent: #ff2e63; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; padding: 24px; max-width: 1240px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
+  section { margin-bottom: 32px; }
+  #status { display: flex; align-items: center; gap: 8px; color: var(--mute); }
+  #status::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #77707f; }
+  #status[data-state=live]::before { background: #35d07f; }
+  #status[data-state=connecting]::before, #status[data-state=offline]::before { background: #f5b83d; }
+  #status[data-state=error]::before { background: #ff5a4f; }
+  label { display: grid; gap: 4px; color: var(--mute); font-size: 13px; }
+  input, select, button { font: inherit; color: var(--fg); }
+  input:not([type=checkbox]):not([type=range]):not([type=color]), select { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  input[type=color] { width: 56px; height: 38px; padding: 2px; background: none; border: 1px solid var(--line); border-radius: 8px; }
+  input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+  input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+  button { background: #302b3b; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #3c3649; }
+  button.primary { background: #d81b4e; border-color: transparent; font-weight: 600; }
+  button.primary:hover { background: #ee2b60; }
+  button.link { background: none; border: 0; padding: 0; color: var(--mute); text-decoration: underline; }
+  :focus-visible { outline: 2px solid #8fb7ff; outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .row > .grow { flex: 1 1 200px; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 15px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; margin: 12px 0; }
+  .hint { color: var(--mute); font-size: 13px; margin: 8px 0 0; }
+  .alert { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; margin-bottom: 10px; }
+  .alert > .head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .alert .check { flex: 1; font-weight: 600; }
+  .alert .body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
+  .alert .body > label { margin-top: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 12px; }
+  .stats div { display: flex; flex-direction: column-reverse; }
+  .stats dt { color: var(--mute); font-size: 13px; }
+  .stats dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .preview { width: 100%; height: 300px; border: 1px solid var(--line); border-radius: 12px; background: #4a4458; color-scheme: light; display: block; margin-bottom: 10px; }
+  .url { display: flex; gap: 8px; margin-top: 4px; }
+  .url input { direction: ltr; text-align: left; min-width: 0; }
+  #log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+  #log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #toast { position: fixed; bottom: 20px; right: 50%; transform: translateX(50%); background: #f3f0f7; color: #15131b; padding: 10px 18px; border-radius: 8px; max-width: 90vw; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>PIX Alerts</h1><div id="status" role="status">טוען…</div></header>
+<main>
+  <div>
+    <section>
+      <h2>חיבור ללייב</h2>
+      <form id="connect" class="row">
+        <label class="grow">שם המשתמש בטיקטוק<input id="username" dir="ltr" placeholder="@username" autocomplete="off" required></label>
+        <button class="primary">התחברות</button>
+        <button type="button" id="disconnect">ניתוק</button>
+      </form>
+      <p class="hint">לא צריך סיסמה. אפשר להתחבר גם לפני שהלייב מתחיל, והאפליקציה תחכה לו.</p>
+      <details style="margin-top:12px">
+        <summary>מתקדם: מפתח Euler Stream</summary>
+        <form id="keyForm" class="row" style="margin-top:10px">
+          <label class="grow">מפתח API (לא חובה)<input id="apiKey" type="password" dir="ltr" autocomplete="off"></label>
+          <button>שמירה</button><button type="button" id="clearKey" hidden>מחיקת המפתח</button>
+        </form>
+        <p class="hint">החיבור לטיקטוק עובר דרך שירות חיצוני בשם Euler Stream. אם מופיעה הודעה על יותר מדי ניסיונות, מוסיפים כאן מפתח מ־eulerstream.com ומתחברים מחדש.</p>
+      </details>
+    </section>
+
+    <section>
+      <h2>התראות</h2>
+      <div id="alerts"></div>
+      <p class="hint">השינויים נשמרים אוטומטית.</p>
+    </section>
+
+    <section>
+      <h2>יעד ועיצוב</h2>
+      <div class="grid" id="goal">
+        <label>כותרת היעד<input data-goal="title" maxlength="60"></label>
+        <label>מה סופרים<select data-goal="type"><option value="coins">מטבעות</option><option value="follows">עוקבים חדשים</option><option value="likes">לייקים</option></select></label>
+        <label>יעד<input data-goal="target" type="number" min="1"></label>
+        <label>צבע<input id="accent" type="color"></label>
+      </div>
+    </section>
+  </div>
+
+  <aside>
+    <section>
+      <h2>תצוגה מקדימה</h2>
+      <iframe class="preview" src="/overlay/alerts?mute" title="תצוגה מקדימה של ההתראות"></iframe>
+      <div class="row">
+        <button id="skip">דילוג על ההתראה</button>
+        <label class="check"><input type="checkbox" id="sound">צליל בדף הזה</label>
+        <label class="check"><input type="checkbox" id="tts">הקראה בקול</label>
+      </div>
+      <p class="hint">הצלילים מתנגנים מתוך OBS. ההקראה יוצאת מהדף הזה, אז צריך להשאיר אותו פתוח.</p>
+    </section>
+
+    <section>
+      <h2>קישורים ל־OBS</h2>
+      <div id="urls"></div>
+      <p class="hint">ב־OBS לוחצים על הפלוס תחת Sources, בוחרים Browser ומדביקים את הקישור.</p>
+    </section>
+
+    <section>
+      <h2>סיכום</h2>
+      <dl class="stats">
+        <div><dt>מטבעות</dt><dd id="s-coins">0</dd></div>
+        <div><dt>עוקבים</dt><dd id="s-follows">0</dd></div>
+        <div><dt>לייקים</dt><dd id="s-likes">0</dd></div>
+        <div><dt>צופים</dt><dd id="s-viewers">0</dd></div>
+      </dl>
+      <button id="reset">איפוס לקראת לייב חדש</button>
+    </section>
+
+    <section>
+      <h2>התראות אחרונות</h2>
+      <ul id="log"><li class="hint">עוד לא היו התראות. אפשר ללחוץ על "בדיקה".</li></ul>
+    </section>
+  </aside>
+</main>
+<div id="toast" role="alert" hidden></div>
+
+<template id="tpl">
+  <div class="alert">
+    <div class="head">
+      <label class="check"><input type="checkbox" data-f="enabled"><span class="title"></span></label>
+      <button class="edit" aria-expanded="false">עריכה</button>
+      <button class="test">בדיקה</button>
+    </div>
+    <div class="body" hidden>
+      <label>טקסט<input data-f="text" maxlength="200"></label>
+      <p class="hint vars"></p>
+      <div class="grid">
+        <label class="min"><span></span><input data-f="min" type="number" min="1"></label>
+        <label>משך (שניות)<input data-f="seconds" type="number" min="1" max="30"></label>
+        <label>אנימציה<select data-f="animation"><option value="bounce">קפיצה</option><option value="slide">החלקה</option><option value="zoom">זום</option></select></label>
+        <label>צליל<select data-f="sound"><option value="coins">מטבעות</option><option value="chime">פעמון</option><option value="fanfare">חגיגה</option><option value="pop">פופ</option><option value="none">ללא</option></select></label>
+        <label>עוצמה<input data-f="volume" type="range" min="0" max="100"></label>
+      </div>
+      <div class="row">
+        <button data-upload="sound">העלאת צליל</button><button class="link" data-remove="sound">הסרת הצליל שהעליתי</button>
+        <button data-upload="image">העלאת תמונה או GIF</button><button class="link" data-remove="image">הסרת התמונה שהעליתי</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  import { playSound } from '/sounds.js';
+  const $ = (id) => document.getElementById(id);
+  const TYPES = {
+    gift: { title: '🎁 מתנה', vars: '{name} שם, {gift} המתנה, {count} כמות, {coins} שווי במטבעות', min: 'מינימום מטבעות' },
+    follow: { title: '💖 עוקב חדש', vars: '{name} שם' },
+    superfan: { title: '⭐ סופר פאן', vars: '{name} שם' },
+    share: { title: '📣 שיתוף', vars: '{name} שם' },
+    like: { title: '❤️ יעד לייקים', vars: '{count} מספר הלייקים', min: 'כל כמה לייקים' },
+  };
+  const URLS = { 'התראות': '/overlay/alerts', 'פס יעד': '/overlay/goal', 'חמשת התומכים המובילים': '/overlay/top' };
+  const cards = {};
+
+  let toastTimer;
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+  }
+
+  async function post(path, body, type = 'application/json') {
+    try {
+      const res = await fetch(`/api/${path}`, {
+        method: 'POST', headers: { 'content-type': type, 'x-pix-alerts': '1' },
+        body: body instanceof Blob ? body : JSON.stringify(body ?? {}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    } catch (err) {
+      toast(err instanceof TypeError ? 'האפליקציה לא מגיבה. בדקו שהחלון השחור עדיין פתוח.' : err.message);
+      return null;
+    }
+  }
+
+  for (const [type, info] of Object.entries(TYPES)) {
+    const card = $('tpl').content.firstElementChild.cloneNode(true);
+    cards[type] = card;
+    const q = (s) => card.querySelector(s);
+    q('.title').textContent = info.title;
+    q('.vars').textContent = `אפשר לשלב: ${info.vars}`;
+    if (info.min) q('.min span').textContent = info.min; else q('.min').remove();
+    q('.edit').onclick = () => {
+      q('.body').hidden = !q('.body').hidden;
+      q('.edit').setAttribute('aria-expanded', String(!q('.body').hidden));
+    };
+    q('.test').onclick = () => post('test', { type });
+    card.querySelectorAll('[data-f]').forEach((el) => {
+      el.onchange = () => post('config', { alerts: { [type]: { [el.dataset.f]: el.type === 'checkbox' ? el.checked : el.value } } });
+    });
+    card.querySelectorAll('[data-upload]').forEach((btn) => {
+      const kind = btn.dataset.upload;
+      btn.onclick = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = kind === 'sound' ? '.mp3,.wav,.ogg' : '.png,.jpg,.jpeg,.gif,.webp';
+        input.onchange = async () => {
+          const file = input.files[0];
+          if (file && await post(`upload?type=${type}&kind=${kind}`, file, file.type)) toast('הקובץ נשמר');
+        };
+        input.click();
+      };
+    });
+    card.querySelectorAll('[data-remove]').forEach((btn) => { btn.onclick = () => post(`remove-media?type=${type}&kind=${btn.dataset.remove}`); });
+    $('alerts').append(card);
+  }
+
+  for (const [title, path] of Object.entries(URLS)) {
+    const label = document.createElement('label');
+    const row = Object.assign(document.createElement('div'), { className: 'url' });
+    const input = Object.assign(document.createElement('input'), { readOnly: true, value: location.origin + path });
+    const btn = Object.assign(document.createElement('button'), { textContent: 'העתקה', type: 'button' });
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast('הקישור הועתק');
+      } catch {
+        input.select();
+      }
+    };
+    row.append(input, btn);
+    label.append(title, row);
+    label.style.marginBottom = '10px';
+    $('urls').append(label);
+  }
+
+  $('connect').onsubmit = async (e) => {
+    e.preventDefault();
+    if (await post('config', { username: $('username').value })) post('connect');
+  };
+  $('disconnect').onclick = () => post('disconnect');
+  $('keyForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (await post('config', { apiKey: $('apiKey').value })) { $('apiKey').value = ''; toast('נשמר. התחברו מחדש כדי להשתמש במפתח.'); }
+  };
+  $('clearKey').onclick = () => post('config', { clearApiKey: true });
+  $('skip').onclick = () => post('skip');
+  $('reset').onclick = () => { if (confirm('לאפס את המטבעות, העוקבים, הלייקים והתומכים המובילים?')) post('reset'); };
+  $('accent').onchange = (e) => post('config', { accent: e.target.value });
+  document.querySelectorAll('[data-goal]').forEach((el) => { el.onchange = () => post('config', { goal: { [el.dataset.goal]: el.value } }); });
+  $('tts').onchange = (e) => { if (!e.target.checked) speechSynthesis.cancel(); };
+
+  // Do not overwrite a field while someone is typing in it.
+  const setValue = (el, value) => {
+    if (el.type === 'checkbox') el.checked = value;
+    else if (el !== document.activeElement) el.value = value;
+  };
+
+  const events = new EventSource('/events');
+  events.onerror = () => { $('status').dataset.state = 'error'; $('status').textContent = 'האפליקציה נסגרה. פתחו אותה שוב.'; };
+  events.addEventListener('config', (e) => {
+    const c = JSON.parse(e.data);
+    setValue($('username'), c.username);
+    setValue($('accent'), c.accent);
+    $('apiKey').placeholder = c.hasApiKey ? 'מפתח שמור' : '';
+    $('clearKey').hidden = !c.hasApiKey;
+    document.querySelectorAll('[data-goal]').forEach((el) => setValue(el, c.goal[el.dataset.goal]));
+    for (const [type, card] of Object.entries(cards)) {
+      card.querySelectorAll('[data-f]').forEach((el) => setValue(el, c.alerts[type][el.dataset.f]));
+      card.querySelectorAll('[data-remove]').forEach((el) => { el.hidden = !c.media[type][el.dataset.remove]; });
+    }
+  });
+  events.addEventListener('status', (e) => {
+    const s = JSON.parse(e.data);
+    $('status').dataset.state = s.state;
+    $('status').textContent = s.message;
+  });
+  events.addEventListener('stats', (e) => {
+    const s = JSON.parse(e.data);
+    for (const k of ['coins', 'follows', 'likes', 'viewers']) $(`s-${k}`).textContent = s[k].toLocaleString('en-US');
+  });
+  let logged = false;
+  events.addEventListener('alert', (e) => {
+    const a = JSON.parse(e.data);
+    const text = a.text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(a.vars, k) ? a.vars[k] : m));
+    if (!logged) { $('log').replaceChildren(); logged = true; }
+    const time = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+    $('log').prepend(Object.assign(document.createElement('li'), { textContent: `${time} · ${text}${a.test ? ' (בדיקה)' : ''}` }));
+    while ($('log').children.length > 100) $('log').lastChild.remove();
+    if ($('sound').checked) playSound(a);
+    if ($('tts').checked) {
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = 'he-IL';
+      speechSynthesis.speak(speech);
+    }
+  });
+</script>
+</body>
+</html>

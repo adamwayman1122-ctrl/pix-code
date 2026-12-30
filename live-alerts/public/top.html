@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PIX Alerts – מובילים</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: "Segoe UI", Rubik, Arial, sans-serif; color: #fff; --accent: #ff2e63; padding: 12px; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { display: flex; align-items: center; gap: 12px; background: rgba(20,16,28,.8); border-radius: 12px; padding: 8px 14px; font-size: 22px; font-weight: 700; }
+  li b { color: var(--accent); min-width: 1ch; }
+  li bdi { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<ol id="list"></ol>
+<script>
+  const events = new EventSource('/events');
+  events.addEventListener('config', (e) => document.body.style.setProperty('--accent', JSON.parse(e.data).accent));
+  events.addEventListener('stats', (e) => {
+    document.getElementById('list').replaceChildren(...JSON.parse(e.data).top.map((g, i) => {
+      const li = document.createElement('li');
+      const parts = [['b', i + 1], ['bdi', g.name], ['span', `🪙 ${g.coins.toLocaleString('en-US')}`]];
+      li.append(...parts.map(([tag, text]) => Object.assign(document.createElement(tag), { textContent: text })));
+      return li;
+    }));
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PIX Alerts – התראות</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: "Segoe UI", Rubik, Arial, sans-serif; --accent: #ff2e63; }
+  #card { display: none; text-align: center; padding: 3vmin; max-width: 92vw; }
+  #card.on { display: block; }
+  #pic { width: min(38vmin, 300px); height: min(38vmin, 300px); object-fit: contain; display: block; margin: 0 auto 2.5vmin; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+  #pic.avatar { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 .9vmin var(--accent); }
+  #pic[hidden] { display: none; }
+  #emoji { font-size: min(28vmin, 220px); line-height: 1.15; }
+  #emoji[hidden] { display: none; }
+  #text {
+    font-size: clamp(20px, 8vmin, 64px); font-weight: 800; line-height: 1.25; color: #fff; overflow-wrap: anywhere;
+    -webkit-text-stroke: .16em #14101c; paint-order: stroke fill; text-shadow: 0 .06em .2em rgba(0,0,0,.5);
+  }
+  #text .hl { color: var(--accent); }
+  .bounce { animation: bounce .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+  .slide { animation: slide .5s ease-out both; }
+  .zoom { animation: zoom .4s ease-out both; }
+  #card.out { animation: out .35s ease-in both; }
+  @keyframes bounce { from { transform: scale(.3) translateY(30vh); opacity: 0; } }
+  @keyframes slide { from { transform: translateX(80vw); opacity: 0; } }
+  @keyframes zoom { from { transform: scale(2); opacity: 0; } }
+  @keyframes out { to { transform: scale(.7); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="card"><img id="pic" alt="" hidden><div id="emoji" hidden></div><div id="text"></div></div>
+<script type="module">
+  import { playSound } from '/sounds.js';
+  const $ = (id) => document.getElementById(id);
+  const card = $('card');
+  const muted = new URLSearchParams(location.search).has('mute');
+  const EMOJI = { gift: '🎁', follow: '💖', superfan: '⭐', share: '📣', like: '❤️' };
+  const queue = [];
+  let current = null;
+
+  const wait = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    current.skip = () => { clearTimeout(timer); resolve(); };
+  });
+
+  function fillText(template, vars) {
+    // Names and gifts come from strangers: only ever insert them as text.
+    $('text').replaceChildren(...template.split(/(\{\w+\})/).map((part) => {
+      const key = part.slice(1, -1);
+      if (!/^\{\w+\}$/.test(part) || !Object.hasOwn(vars, key)) return part;
+      const el = document.createElement('bdi');
+      el.className = 'hl';
+      el.textContent = vars[key];
+      return el;
+    }));
+  }
+
+  function fillPicture(a) {
+    const src = a.media?.image || a.image;
+    const pic = $('pic');
+    const fallback = () => { pic.hidden = true; $('emoji').hidden = false; };
+    $('emoji').textContent = EMOJI[a.type];
+    pic.hidden = !src;
+    $('emoji').hidden = !!src;
+    pic.classList.toggle('avatar', !a.media?.image && a.type !== 'gift');
+    pic.onerror = fallback;
+    if (src) pic.src = src; else pic.removeAttribute('src');
+  }
+
+  async function next() {
+    if (current || !queue.length) return;
+    const a = current = queue.shift();
+    fillText(a.text, a.vars);
+    fillPicture(a);
+    card.className = `on ${a.animation}`;
+    const stopSound = muted ? () => {} : playSound(a);
+    await wait(a.seconds * 1000);
+    stopSound();
+    card.className = 'on out';
+    await wait(350);
+    card.className = '';
+    current = null;
+    setTimeout(next, 150);
+  }
+
+  const events = new EventSource('/events');
+  events.addEventListener('config', (e) => document.body.style.setProperty('--accent', JSON.parse(e.data).accent));
+  events.addEventListener('alert', (e) => { queue.push(JSON.parse(e.data)); next(); });
+  events.addEventListener('skip', () => current?.skip());
+</script>
+</body>
+</html>

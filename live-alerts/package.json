@@ -1,0 +1,13 @@
+{
+  "name": "pix-alerts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TikTok LIVE gift, follow and like alerts for OBS and TikTok LIVE Studio",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "tiktok-live-connector": "2.6.0" }
+}
