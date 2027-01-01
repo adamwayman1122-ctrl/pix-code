@@ -1,0 +1,24 @@
+name: Live Wallpapers
+on:
+  push: { paths: ['live-wallpapers/**', '.github/workflows/live-wallpapers.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+defaults: { run: { working-directory: live-wallpapers } }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Show a live wallpaper on the real desktop
+        shell: powershell
+        run: ./windows/smoke-test.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: desktop-screenshots, path: live-wallpapers/smoke/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: Live-Wallpapers-Windows, path: live-wallpapers/release/Live-Wallpapers-Setup-*.exe }

@@ -1,0 +1,53 @@
+{
+  "name": "live-wallpapers",
+  "productName": "Live Wallpapers",
+  "version": "1.0.0",
+  "description": "Animated wallpapers for the desktop",
+  "author": "PIX",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis zip --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:linux": "electron-builder --linux AppImage --publish never"
+  },
+  "build": {
+    "appId": "com.pix.livewallpapers",
+    "files": [
+      "main.js",
+      "preload.js",
+      "ui/**",
+      "windows/**",
+      "build/icon.png"
+    ],
+    "asarUnpack": [
+      "windows/**"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "Live-Wallpapers-${version}-${os}.${ext}",
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Live-Wallpapers-Setup-${version}.${ext}",
+      "oneClick": true,
+      "createDesktopShortcut": "always",
+      "runAfterFinish": true
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}
